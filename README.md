@@ -1,62 +1,18 @@
 # Saggy Sport Clothing — Sistem Analisis & Prediksi Penjualan
 
-Aplikasi web untuk pengelolaan data produk, pencatatan penjualan bulanan, analisis regresi linear berganda, prediksi penjualan, serta pelaporan PDF dan Excel untuk **Toko Sablon Saggy Sport Clothing**.
-
-Dibangun menggunakan **Python**, **Streamlit**, **MariaDB/MySQL**, **Plotly**, **scikit-learn**, dan **statsmodels**.
+Aplikasi web berbasis **Python**, **Streamlit**, dan **MariaDB/MySQL** untuk pengelolaan data produk, pencatatan penjualan bulanan, analisis regresi linear berganda (2 dan 3 variabel), prediksi penjualan, serta ekspor laporan PDF dan Excel bagi **Toko Sablon Saggy Sport Clothing**.
 
 ---
 
-## Fitur Utama
+## Cara Instalasi
 
-### 1. Dashboard Penjualan
-- Ringkasan KPI: Total Produksi, Total Transaksi, Produk Terjual, Jumlah Produk, dan Jumlah Catatan.
-- Filter dinamis berdasarkan **Tahun**, **Bulan**, dan **Nama Produk**.
-- Grafik tren penjualan bulanan dan perbandingan antarproduk.
-- Tabel **Ringkasan Penjualan & Arah Tren per Produk** (`Naik`, `Fluktuatif`, `Menurun`) yang dihitung otomatis dari data bulanan.
-
-### 2. Data Produk
-- Tambah, edit, hapus, cari, dan filter status produk (`Aktif` / `Nonaktif`) beserta **Harga Jual per unit (Rp)**.
-- **Export Excel (`.xlsx`)**, **Unduh Template Excel**, dan **Import massal (`.xlsx` / `.csv`)**.
-
-### 3. Data Penjualan
-- Pencatatan penjualan bulanan per produk (Produksi, Nilai Penjualan, Transaksi, Terjual) dengan paginasi.
-- Perhitungan **Nilai Penjualan (Rp)** otomatis dari `Harga Jual Produk × Jumlah Terjual` jika dikosongkan.
-- **Export Excel (`.xlsx`)**, **Unduh Template Excel**, dan **Import massal (`.xlsx` / `.csv`)** — mendukung format rekap bulanan maupun format catatan harian yang otomatis direkap per bulan.
-
-### 4. Analisis Regresi Linear Berganda
-- Mendukung dua pilihan metode secara dinamis:
-  - **Regresi 2 Variabel:** Jumlah Produksi & Jumlah Transaksi.
-  - **Regresi 3 Variabel:** Jumlah Produksi, Nilai Penjualan (juta Rupiah), & Jumlah Transaksi.
-- Perhitungan dilakukan secara dinamis menggunakan metode *Ordinary Least Squares (OLS)* dari seluruh data penjualan yang tersimpan di database.
-- Menampilkan persamaan regresi, metrik akurasi (`R²`, `Adjusted R²`, `MAE`, `MSE`, `RMSE`, `MAPE`), grafik analisis, tabel koefisien & uji statistik, serta popup perbandingan penjualan asli vs prediksi dengan paginasi.
-- Menyimpan riwayat hasil analisis ke database untuk digunakan pada menu Prediksi dan Laporan.
-
-### 5. Prediksi Penjualan
-- **Prediksi Satuan (Manual):** Memperkirakan jumlah produk terjual untuk produk dan bulan/tahun tertentu menggunakan model regresi tersimpan.
-- **Prediksi Otomatis (1 Tahun):** Menghitung proyeksi penjualan 12 bulan sekaligus untuk seluruh produk aktif berdasarkan data historis bulan sebelumnya, lengkap dengan tabel matriks rekap 12 bulan dan simpan massal ke riwayat.
-- Data prediksi disimpan terpisah dan tidak mengubah data penjualan asli.
-
-### 6. Laporan (PDF & Excel)
-- Filter berdasarkan rentang bulan, produk, dan hasil analisis regresi tersimpan.
-- Pratinjau langsung di aplikasi serta unduh dokumen **PDF** dan **Excel (`.xlsx`)** siap cetak.
-
-### 7. Manajemen Hak Akses
-- **Admin:** Akses penuh ke seluruh menu (Dashboard, Data Produk, Data Penjualan, Analisis Regresi, Prediksi Penjualan, Laporan).
-- **Owner:** Akses baca-saja untuk memantau **Dashboard** dan mengunduh **Laporan** (PDF/Excel).
-
----
-
-## Prasyarat
-
+### 1. Prasyarat
 - **Python 3.10+** (disarankan Python 3.12)
-- **MariaDB / MySQL** (misalnya melalui XAMPP)
+- **XAMPP** atau server **MariaDB / MySQL**
 
----
+### 2. Clone Repository & Install Dependensi
 
-## Instalasi & Menjalankan Secara Lokal
-
-### 1. Clone Repository & Siapkan Virtual Environment
-
+**macOS / Linux:**
 ```bash
 git clone https://github.com/bnwsolusind/Saggy_sport_clothing.git
 cd Saggy_sport_clothing
@@ -65,24 +21,23 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Untuk Windows (PowerShell):
-
+**Windows (PowerShell):**
 ```powershell
+git clone https://github.com/bnwsolusind/Saggy_sport_clothing.git
+cd Saggy_sport_clothing
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### 2. Konfigurasi Database (`.env`)
+### 3. Konfigurasi File `.env`
 
-Salin file contoh konfigurasi dan sesuaikan dengan koneksi MariaDB/MySQL lokal Anda:
-
+Salin `.env.example` menjadi `.env`:
 ```bash
 cp .env.example .env
 ```
 
-Isi file `.env`:
-
+Sesuaikan pengaturan database lokal di dalam `.env`:
 ```dotenv
 DB_HOST=127.0.0.1
 DB_PORT=3306
@@ -92,102 +47,97 @@ DB_PASSWORD=
 DB_CONNECT_TIMEOUT=5
 ```
 
-### 3. Buat Database & Impor Struktur Tabel
+### 4. Buat Database & Impor Struktur Tabel
 
-Pastikan service **MySQL / MariaDB** sudah berjalan, lalu jalankan:
+1. Jalankan service **MySQL / MariaDB** di XAMPP Control Panel.
+2. Buat database `saggy_sport_clothing` dan impor `database/schema.sql`:
+   ```bash
+   mysql -u root -e "CREATE DATABASE IF NOT EXISTS saggy_sport_clothing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+   mysql -u root saggy_sport_clothing < database/schema.sql
+   ```
+   *(Di macOS dengan XAMPP, perintah `mysql` berada di `/Applications/XAMPP/xamppfiles/bin/mysql`. Struktur tabel juga dapat diimpor melalui phpMyAdmin.)*
+3. Pastikan koneksi berhasil:
+   ```bash
+   python scripts/check_database.py
+   ```
 
-```bash
-mysql -u root -e "CREATE DATABASE IF NOT EXISTS saggy_sport_clothing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql -u root saggy_sport_clothing < database/schema.sql
-```
-
-*(Jika memakai XAMPP di macOS, binary `mysql` biasanya berada di `/Applications/XAMPP/xamppfiles/bin/mysql`. Struktur tabel juga dapat diimpor langsung melalui phpMyAdmin.)*
-
-Verifikasi koneksi database:
-
-```bash
-python scripts/check_database.py
-```
-
-### 4. Buat Akun Pengguna
-
-Buat akun **Admin** dan **Owner** menggunakan script CLI (password disimpan terenkripsi dengan `bcrypt`):
+### 5. Buat Akun Login (`admin` & `owner`)
 
 ```bash
-python scripts/create_user.py
+python scripts/create_user.py admin admin admin
+python scripts/create_user.py owner owner owner
 ```
+*(Ganti username dan password sesuai kebutuhan; password disimpan dalam bentuk hash `bcrypt`.)*
 
-Atau langsung lewat argumen:
-
-```bash
-python scripts/create_user.py <username> <password> admin
-python scripts/create_user.py <username> <password> owner
-```
-
-### 5. Jalankan Aplikasi
+### 6. Jalankan Aplikasi
 
 ```bash
 streamlit run app.py
 ```
-
-Buka URL yang tampil di terminal (default: `http://localhost:8501`).
+Buka browser dan akses **http://localhost:8501**.
 
 ---
 
-## Struktur Proyek
+## Cara Penggunaan
 
-```text
-├── app.py                     # Entry point & navigasi aplikasi Streamlit
-├── config.py                  # Pembacaan konfigurasi environment (.env)
-├── requirements.txt           # Daftar dependensi Python
-├── database/
-│   ├── schema.sql             # Struktur tabel lengkap MariaDB/MySQL
-│   └── migrations/            # File migrasi tambahan untuk database lama
-├── scripts/
-│   ├── check_database.py      # Cek koneksi & tabel database
-│   ├── create_user.py         # Membuat akun Admin / Owner
-│   └── backfill_nilai_penjualan.py
-├── src/
-│   ├── auth.py                # Autentikasi & hashing password (bcrypt)
-│   ├── db.py                  # Koneksi database MariaDB/MySQL
-│   ├── permissions.py         # Pengaturan hak akses Admin & Owner
-│   ├── ui_theme.py            # Styling antarmuka modern
-│   ├── pages/                 # Halaman UI (dashboard, products, sales, regression, predictions, reports)
-│   ├── repositories/          # Query database
-│   └── services/              # Logika bisnis, perhitungan OLS, export/import Excel & PDF
-└── tests/                     # Unit test & integration test
-```
+### Hak Akses Peran
+- **Admin:** Memiliki akses penuh ke seluruh menu (**Dashboard**, **Data Produk**, **Data Penjualan**, **Analisis Regresi**, **Prediksi Penjualan**, dan **Laporan**).
+- **Owner:** Memiliki akses pantau baca-saja untuk melihat **Dashboard** serta melihat dan mengunduh **Laporan** (PDF & Excel).
+
+### Panduan Tiap Menu
+
+1. **📊 Dashboard**
+   - Menampilkan ringkasan KPI (Total Produksi, Total Transaksi, Produk Terjual, Jumlah Produk, Jumlah Catatan), grafik tren penjualan bulanan, perbandingan antarproduk, serta tabel **Ringkasan Penjualan & Arah Tren per Produk** (`Naik`, `Fluktuatif`, `Menurun`).
+   - Gunakan filter **Tahun**, **Bulan**, dan **Nama Produk** untuk menyaring tampilan data.
+
+2. **📦 Data Produk**
+   - **Input Satuan:** Klik **➕ Tambah Produk**, isi Kode Produk, Nama Produk, Harga Jual (Rp), Deskripsi, dan Status. Gunakan ikon **✏️** untuk mengubah atau **🗑️** untuk menghapus pada kolom **Aksi**.
+   - **Import Massal:** Klik **📤 Import** → klik **📄 Unduh Template Excel Produk** → isi data produk → unggah file `.xlsx` atau `.csv` → klik **🚀 Proses Import Produk**.
+   - **Export:** Klik **📥 Export** untuk mengunduh seluruh data produk dalam format Excel.
+
+3. **🧾 Data Penjualan**
+   - **Input Satuan:** Klik **➕ Tambah Penjualan**, pilih produk, bulan/tahun, masukkan Jumlah Produksi, Jumlah Transaksi, dan Jumlah Terjual. Kolom **Nilai Penjualan** bersifat opsional — jika dikosongkan, sistem otomatis menghitung `Harga Jual Produk × Jumlah Terjual`.
+   - **Import Massal:** Klik **📤 Import** → klik **📄 Unduh Template Excel Penjualan** → isi data penjualan (mendukung format rekap bulanan maupun format catatan harian yang otomatis direkap per bulan) → unggah `.xlsx` atau `.csv` → klik **🚀 Proses Import Penjualan**.
+   - **Export:** Klik **📥 Export** untuk mengunduh data penjualan dalam format Excel.
+
+4. **📈 Analisis Regresi**
+   - Buka menu **Analisis Regresi**, lalu pilih metode pada dropdown **Pilih Metode Regresi**:
+     - **Regresi 2 Variabel:** menggunakan Produksi & Transaksi.
+     - **Regresi 3 Variabel:** menggunakan Produksi, Nilai Penjualan (juta Rupiah), & Transaksi.
+   - Persamaan regresi, tingkat akurasi (`R²`, `Adjusted R²`, `MAE`, `MSE`, `RMSE`, `MAPE`), grafik analisis, rincian koefisien statistik, serta popup tabel data historis dan perbandingan asli vs prediksi akan dihitung otomatis dari seluruh data penjualan.
+   - Klik **💾 Simpan Hasil** agar model dapat digunakan pada menu **Prediksi Penjualan** dan **Laporan**.
+
+5. **🎯 Prediksi Penjualan**
+   - Pilih model regresi tersimpan pada dropdown bagian atas.
+   - **Tab Prediksi Satuan (Manual):** Pilih produk, bulan dan tahun target, masukkan rencana Jumlah Produksi, Nilai Penjualan (khusus 3 variabel), dan Jumlah Transaksi → klik **Hitung prediksi** → klik **Simpan prediksi**.
+   - **Tab Prediksi Otomatis (1 Tahun):** Pilih Tahun Target dan Tahun Data Acuan Historis → klik **🚀 Hitung Prediksi 1 Tahun** untuk melihat tabel matriks prediksi 12 bulan bagi seluruh produk aktif → klik **💾 Simpan Semua Prediksi ke Riwayat**.
+
+6. **📄 Laporan**
+   - Tentukan rentang bulan, produk, dan hasil analisis regresi yang ingin disertakan.
+   - Tinjau isi laporan pada tab pratinjau, lalu klik **📥 Unduh Laporan PDF** atau **📊 Unduh Laporan Excel**.
 
 ---
 
 ## Backup & Restore Database
 
 **Backup:**
-
 ```bash
 mysqldump -u root saggy_sport_clothing > backup_saggy_sport_clothing.sql
 ```
 
 **Restore:**
-
 ```bash
 mysql -u root saggy_sport_clothing < backup_saggy_sport_clothing.sql
 ```
-
-*(Tambahkan `-p` jika user `root` MariaDB/MySQL Anda menggunakan password.)*
 
 ---
 
 ## Pengujian
 
-Menjalankan unit test:
-
 ```bash
 python -m unittest discover -s tests -v
 ```
-
-Menjalankan seluruh unit test beserta pengujian integrasi MariaDB lokal:
-
+Untuk menyertakan pengujian integrasi MariaDB lokal:
 ```bash
 RUN_MYSQL_INTEGRATION=1 python -m unittest discover -s tests -v
 ```

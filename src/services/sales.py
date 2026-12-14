@@ -31,7 +31,9 @@ def _data_scope(value: object) -> str:
     return str(value)
 
 
-def _sale_fields(product_id, year, month, production, transactions, sold, source_note):
+def _sale_fields(
+    product_id, year, month, production, transactions, sold, source_note,
+) -> tuple[int, int, int, int, int, int, str | None]:
     product_id = positive_id(product_id, "Produk")
     year = nonnegative_int(year, "Tahun")
     month = nonnegative_int(month, "Bulan")
@@ -80,18 +82,23 @@ def create_sale(
     data_scope="operasional", nilai_penjualan=None,
 ) -> int:
     require_permission(role, "create_sale")
-    fields = _sale_fields(product_id, year, month, production, transactions, sold, source_note)
+    prod_id, yr, mo, prod, trx, sld, note = _sale_fields(
+        product_id, year, month, production, transactions, sold, source_note,
+    )
     scope = _data_scope(data_scope)
     revenue = _optional_revenue(nilai_penjualan)
-    product = product_repository.get_product(fields[0])
+    product = product_repository.get_product(prod_id)
     if not product:
         raise ValueError("Produk yang dipilih tidak ditemukan.")
     if not product["is_active"]:
         raise ValueError("Produk nonaktif tidak dapat menerima data penjualan baru.")
     if revenue is None and product.get("harga_jual") is not None:
-        revenue = (Decimal(str(product["harga_jual"])) * Decimal(fields[5])).quantize(Decimal("0.0001"))
+        revenue = (Decimal(str(product["harga_jual"])) * Decimal(sld)).quantize(Decimal("0.0001"))
     try:
-        return repository.create_sale(*fields, scope, nilai_penjualan=revenue)
+        return repository.create_sale(
+            prod_id, yr, mo, prod, trx, sld, note,
+            data_scope=scope, nilai_penjualan=revenue,
+        )
     except Exception as exc:
         raise translate_database_error(exc)
 
@@ -102,9 +109,11 @@ def update_sale(
 ) -> None:
     require_permission(role, "update_sale")
     sale_id = positive_id(sale_id, "ID penjualan")
-    fields = _sale_fields(product_id, year, month, production, transactions, sold, source_note)
+    prod_id, yr, mo, prod, trx, sld, note = _sale_fields(
+        product_id, year, month, production, transactions, sold, source_note,
+    )
     revenue = _UNSET if nilai_penjualan is _UNSET else _optional_revenue(nilai_penjualan)
-    product = product_repository.get_product(fields[0])
+    product = product_repository.get_product(prod_id)
     if not product:
         raise ValueError("Produk yang dipilih tidak ditemukan.")
     current_sale = repository.get_sale(sale_id)
@@ -112,12 +121,15 @@ def update_sale(
         raise LookupError("Data penjualan tidak ditemukan.")
     if not product["is_active"]:
         current_product_id = int(current_sale["produk_id"])
-        if current_product_id != fields[0]:
+        if current_product_id != prod_id:
             raise ValueError("Produk nonaktif tidak dapat menerima data penjualan baru.")
     if revenue is None and product.get("harga_jual") is not None:
-        revenue = (Decimal(str(product["harga_jual"])) * Decimal(fields[5])).quantize(Decimal("0.0001"))
+        revenue = (Decimal(str(product["harga_jual"])) * Decimal(sld)).quantize(Decimal("0.0001"))
     try:
-        repository.update_sale(sale_id, *fields, nilai_penjualan=revenue)
+        repository.update_sale(
+            sale_id, prod_id, yr, mo, prod, trx, sld, note,
+            nilai_penjualan=revenue,
+        )
     except Exception as exc:
         raise translate_database_error(exc)
 
