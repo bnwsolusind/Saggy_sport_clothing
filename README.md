@@ -129,15 +129,3 @@ mysqldump -u root saggy_sport_clothing > backup_saggy_sport_clothing.sql
 ```bash
 mysql -u root saggy_sport_clothing < backup_saggy_sport_clothing.sql
 ```
-
----
-
-## Pengujian
-
-```bash
-python -m unittest discover -s tests -v
-```
-Untuk menyertakan pengujian integrasi MariaDB lokal:
-```bash
-RUN_MYSQL_INTEGRATION=1 python -m unittest discover -s tests -v
-```
