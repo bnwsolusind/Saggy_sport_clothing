@@ -1,6 +1,6 @@
 # Saggy Sport Clothing — Sistem Analisis & Prediksi Penjualan
 
-Aplikasi web berbasis **Python**, **Streamlit**, dan **MariaDB/MySQL** untuk pengelolaan data produk, pencatatan penjualan bulanan, analisis regresi linear berganda (2 dan 3 variabel), prediksi penjualan, serta ekspor laporan PDF dan Excel bagi **Toko Sablon Saggy Sport Clothing**.
+Aplikasi web berbasis **Python**, **Streamlit**, dan **MariaDB/MySQL** untuk pengelolaan produk dan penjualan, analisis regresi linear berganda, prediksi penjualan, serta ekspor laporan PDF dan Excel bagi **Toko Sablon Saggy Sport Clothing**.
 
 ---
 
@@ -37,23 +37,17 @@ Salin `.env.example` menjadi `.env`:
 cp .env.example .env
 ```
 
-Sesuaikan pengaturan database lokal di dalam `.env`:
-```dotenv
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_NAME=saggy_sport_clothing
-DB_USER=root
-DB_PASSWORD=
-DB_CONNECT_TIMEOUT=5
-```
+Isi semua variabel koneksi di `.env` dengan nilai dari lingkungan MariaDB Anda. Aplikasi tidak menyediakan fallback host, nama database, username, password, atau timeout di kode.
 
 ### 4. Buat Database & Impor Struktur Tabel
 
 1. Jalankan service **MySQL / MariaDB** di XAMPP Control Panel.
-2. Buat database `saggy_sport_clothing` dan impor `database/schema.sql`:
+2. Impor `database/schema.sql` memakai akun dan host database dari `.env` (klien akan meminta password):
    ```bash
-   mysql -u root -e "CREATE DATABASE IF NOT EXISTS saggy_sport_clothing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-   mysql -u root saggy_sport_clothing < database/schema.sql
+   set -a
+   source .env
+   set +a
+   mysql --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --password < database/schema.sql
    ```
    *(Di macOS dengan XAMPP, perintah `mysql` berada di `/Applications/XAMPP/xamppfiles/bin/mysql`. Struktur tabel juga dapat diimpor melalui phpMyAdmin.)*
 3. Pastikan koneksi berhasil:
@@ -61,15 +55,32 @@ DB_CONNECT_TIMEOUT=5
    python scripts/check_database.py
    ```
 
-### 5. Buat Akun Login (`admin` & `owner`)
+### 5. Terapkan Migrasi dan Impor Data Penelitian
+
+Setelah database dibuat, jalankan berkas migrasi SQL yang tersedia secara berurutan sesuai nomor:
+```bash
+set -a
+source .env
+set +a
+for migration in database/migrations/*.sql; do
+  mysql --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --password "$DB_NAME" < "$migration"
+done
+```
+
+Impor dataset penelitian hanya jika verifikasi menunjukkan observasi penelitian belum dimuat. Script memeriksa 96 observasi dan menolak konflik tanpa menimpa data:
+```bash
+python scripts/import_research_data.py
+```
+Script bersifat idempotent untuk observasi yang sudah cocok; jangan menjalankannya untuk menimpa data operasional.
+
+### 6. Buat Akun Login (`admin` & `owner`)
 
 ```bash
-python scripts/create_user.py admin admin admin
-python scripts/create_user.py owner owner owner
+python scripts/create_user.py
 ```
-*(Ganti username dan password sesuai kebutuhan; password disimpan dalam bentuk hash `bcrypt`.)*
+Masukkan username, role, dan password ketika diminta. Password tidak ditulis pada perintah terminal dan disimpan sebagai hash `bcrypt`. Jalankan kembali untuk membuat akun kedua.
 
-### 6. Jalankan Aplikasi
+### 7. Jalankan Aplikasi
 
 ```bash
 streamlit run app.py
@@ -82,7 +93,7 @@ Buka browser dan akses **http://localhost:8501**.
 
 ### Hak Akses Peran
 - **Admin:** Memiliki akses penuh ke seluruh menu (**Dashboard**, **Data Produk**, **Data Penjualan**, **Analisis Regresi**, **Prediksi Penjualan**, dan **Laporan**).
-- **Owner:** Memiliki akses pantau baca-saja untuk melihat **Dashboard** serta melihat dan mengunduh **Laporan** (PDF & Excel).
+- **Owner:** Memiliki akses baca-saja ke **Dashboard**, **Data Produk**, **Data Penjualan**, **Analisis Regresi** tersimpan, **Prediksi Penjualan** tersimpan, dan **Laporan**.
 
 ### Panduan Tiap Menu
 
@@ -101,14 +112,13 @@ Buka browser dan akses **http://localhost:8501**.
    - **Export:** Klik **📥 Export** untuk mengunduh data penjualan dalam format Excel.
 
 4. **📈 Analisis Regresi**
-   - Buka menu **Analisis Regresi**, lalu pilih metode pada dropdown **Pilih Metode Regresi**:
-     - **Regresi 2 Variabel:** menggunakan Produksi & Transaksi.
-     - **Regresi 3 Variabel:** menggunakan Produksi, Nilai Penjualan (juta Rupiah), & Transaksi.
-   - Persamaan regresi, tingkat akurasi (`R²`, `Adjusted R²`, `MAE`, `MSE`, `RMSE`, `MAPE`), grafik analisis, rincian koefisien statistik, serta popup tabel data historis dan perbandingan asli vs prediksi akan dihitung otomatis dari seluruh data penjualan.
-   - Klik **💾 Simpan Hasil** agar model dapat digunakan pada menu **Prediksi Penjualan** dan **Laporan**.
+   - Admin memilih **Hitungan variabel** (2 atau 3), **Periode mulai/akhir**, dan produk yang akan dianalisis. Daftar periode dibuat dari semua data di database sehingga periode 2026 dan periode baru berikutnya ikut tersedia. Tabel pratinjau menampilkan observasi terpilih.
+   - Model penelitian 2 variabel menggunakan X1 **Jumlah Produksi**, X2 **Jumlah Transaksi**, dan Y **Jumlah Produk Terjual**. Model eksploratif 3 variabel yang tersedia memakai nilai penjualan sebagai prediktor tambahan; hasilnya bukan model variabel penelitian yang disepakati.
+   - Satu kumpulan data terpilih dipakai untuk menghitung koefisien serta metrik in-sample. Tidak ada pemisahan data latih dan uji; metrik ini tidak mengukur performa pada data baru.
+   - Isi **Nama Analisis**, lalu klik **📊 Hitung Analisis** untuk melihat hasil. Setelah memeriksa persamaan dan metrik, klik **💾 Simpan Snapshot**. Nama tersebut digunakan di riwayat, pilihan model prediksi, dan laporan.
 
 5. **🎯 Prediksi Penjualan**
-   - Pilih model regresi tersimpan pada dropdown bagian atas.
+   - Pilih model regresi tersimpan pada dropdown bagian atas. Snapshot lama yang memakai konfigurasi terdahulu tetap ditampilkan sesuai data saat snapshot dibuat.
    - **Tab Prediksi Satuan (Manual):** Pilih produk, bulan dan tahun target, masukkan rencana Jumlah Produksi, Nilai Penjualan (khusus 3 variabel), dan Jumlah Transaksi → klik **Hitung prediksi** → klik **Simpan prediksi**.
    - **Tab Prediksi Otomatis (1 Tahun):** Pilih Tahun Target dan Tahun Data Acuan Historis → klik **🚀 Hitung Prediksi 1 Tahun** untuk melihat tabel matriks prediksi 12 bulan bagi seluruh produk aktif → klik **💾 Simpan Semua Prediksi ke Riwayat**.
 
@@ -122,10 +132,10 @@ Buka browser dan akses **http://localhost:8501**.
 
 **Backup:**
 ```bash
-mysqldump -u root saggy_sport_clothing > backup_saggy_sport_clothing.sql
+mysqldump --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --password "$DB_NAME" > backup_saggy_sport_clothing.sql
 ```
 
 **Restore:**
 ```bash
-mysql -u root saggy_sport_clothing < backup_saggy_sport_clothing.sql
+mysql --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --password "$DB_NAME" < backup_saggy_sport_clothing.sql
 ```

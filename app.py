@@ -11,9 +11,9 @@ from src.pages import reports as reports_page
 from src.pages import regression as regression_page
 from src.pages import sales as sales_page
 from src.permissions import require_permission
-from src.ui_theme import apply_modern_theme, render_login_header, render_sidebar_header
+from src.ui_theme import LOGO_PATH, apply_modern_theme, render_login_header, render_sidebar_header
 
-st.set_page_config(page_title="Saggy Sport Clothing", page_icon="🏃", layout="wide")
+st.set_page_config(page_title="Saggy Sport Clothing", page_icon=str(LOGO_PATH), layout="wide")
 
 
 def logout() -> None:
@@ -66,13 +66,10 @@ def main() -> None:
         "Prediksi Penjualan": "🎯  Prediksi Penjualan",
         "Laporan": "📄  Laporan",
     }
-    if role == "admin":
-        menu_options = [
-            "Dashboard", "Data Produk", "Data Penjualan",
-            "Analisis Regresi", "Prediksi Penjualan", "Laporan",
-        ]
-    else:
-        menu_options = ["Dashboard", "Laporan"]
+    menu_options = [
+        "Dashboard", "Data Produk", "Data Penjualan",
+        "Analisis Regresi", "Prediksi Penjualan", "Laporan",
+    ]
     if st.session_state.get("main_menu") not in menu_options:
         st.session_state["main_menu"] = "Dashboard"
 
@@ -82,6 +79,14 @@ def main() -> None:
         format_func=lambda item: MENU_ICONS.get(item, item),
         key="main_menu",
     )
+    if menu != "Analisis Regresi":
+        for key in (
+            "regression_live_result",
+            "regression_live_signature",
+            "regression_live_saved_signature",
+            "regression_live_saved_id",
+        ):
+            st.session_state.pop(key, None)
     if menu == "Dashboard":
         require_permission(role, "view_dashboard")
         dashboard_page.render(user)

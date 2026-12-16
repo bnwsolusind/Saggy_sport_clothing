@@ -13,8 +13,17 @@ if load_dotenv:
     load_dotenv(PROJECT_ROOT / ".env")
 
 
-def _positive_int(name: str, default: int) -> int:
-    value = os.getenv(name, str(default))
+def _required(name: str, *, allow_empty: bool = False) -> str:
+    if name not in os.environ:
+        raise ValueError(f"Variabel {name} wajib diatur di file .env.")
+    value = os.environ[name]
+    if not allow_empty and not value.strip():
+        raise ValueError(f"Variabel {name} tidak boleh kosong di file .env.")
+    return value
+
+
+def _positive_int(name: str) -> int:
+    value = _required(name)
     try:
         parsed = int(value)
     except ValueError as exc:
@@ -25,12 +34,12 @@ def _positive_int(name: str, default: int) -> int:
 
 
 DB_CONFIG = {
-    "host": os.getenv("DB_HOST", "127.0.0.1"),
-    "port": _positive_int("DB_PORT", 3306),
-    "database": os.getenv("DB_NAME", "saggy_sport_clothing"),
-    "user": os.getenv("DB_USER", "root"),
-    "password": os.getenv("DB_PASSWORD", ""),
-    "connection_timeout": _positive_int("DB_CONNECT_TIMEOUT", 5),
+    "host": _required("DB_HOST"),
+    "port": _positive_int("DB_PORT"),
+    "database": _required("DB_NAME"),
+    "user": _required("DB_USER"),
+    "password": _required("DB_PASSWORD", allow_empty=True),
+    "connection_timeout": _positive_int("DB_CONNECT_TIMEOUT"),
     "charset": "utf8mb4",
     "use_unicode": True,
 }

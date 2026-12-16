@@ -1,4 +1,4 @@
-"""Regresi linear berganda dengan validasi data dan split berdasarkan waktu."""
+"""Analisis regresi pada seluruh kumpulan observasi yang dipilih Admin."""
 
 from calendar import monthrange
 from datetime import date
@@ -124,12 +124,9 @@ def validate_historical_rows(
 
     if invalid_rows:
         issues.insert(0, f"{invalid_rows} observasi memiliki nilai/tipe/periode tidak valid dan tidak digunakan.")
-    periods = {(row["tahun"], row["bulan"]) for row in valid_rows}
     min_required_rows = 5 if model_type == MODEL_3_VARIABLE else 4
     if len(valid_rows) < min_required_rows:
         issues.append(f"Data belum cukup; minimal diperlukan {min_required_rows} catatan penjualan valid.")
-    if len(periods) < 2:
-        issues.append("Minimal diperlukan 2 periode bulanan berbeda untuk membagi data latih dan data uji.")
     if issues:
         summary = "\n".join(f"• {issue}" for issue in issues[:8])
         raise RegressionDataError(summary)
@@ -167,35 +164,20 @@ def _equation_multi(intercept: float, coefficients: list[float], variables: list
 
 
 def fit_regression(
-    rows: list[dict[str, Any]], model_type: str = MODEL_2_VARIABLE, *, train_ratio: float = 0.75,
+    rows: list[dict[str, Any]], model_type: str = MODEL_2_VARIABLE,
 ) -> dict[str, Any]:
-    """Fit OLS secara dinamis sesuai model_type dan train_ratio (0.5–1.0)."""
+    """Fit OLS pada satu kumpulan observasi terpilih tanpa membuat data latih/uji."""
     model_type = _model_type(model_type)
-    if not isinstance(train_ratio, (int, float)) or isinstance(train_ratio, bool) or not (0.5 <= float(train_ratio) <= 1.0):
-        raise ValueError("Rasio data latih harus berada antara 0,5 dan 1,0.")
-    train_ratio = float(train_ratio)
     valid_rows = validate_historical_rows(rows, model_type)
     periods = sorted({(row["tahun"], row["bulan"]) for row in valid_rows})
-    full_data_mode = train_ratio >= 1.0
-    if full_data_mode:
-        train = list(valid_rows)
-        test = list(valid_rows)
-        train_periods_list = periods
-        test_periods_list = periods
-    else:
-        split_index = max(1, min(len(periods) - 1, int(len(periods) * train_ratio)))
-        train_periods_list = periods[:split_index]
-        test_periods_list = periods[split_index:]
-        train_periods = set(train_periods_list)
-        test_periods = set(test_periods_list)
-        train = [row for row in valid_rows if (row["tahun"], row["bulan"]) in train_periods]
-        test = [row for row in valid_rows if (row["tahun"], row["bulan"]) in test_periods]
+    selected_data = list(valid_rows)
+    analysis_periods = periods
 
     is_3_variable = model_type == MODEL_3_VARIABLE
-    min_train_rows = 4 if is_3_variable else 3
-    if len(train) < min_train_rows or not test:
+    minimum_rows = 4 if is_3_variable else 3
+    if len(selected_data) < minimum_rows:
         raise RegressionDataError(
-            f"Data latih terlalu sedikit ({len(train)} baris); minimal diperlukan {min_train_rows} baris latih dan 1 baris uji."
+            f"Data terpilih terlalu sedikit ({len(selected_data)} baris); minimal diperlukan {minimum_rows} observasi."
         )
     predictor_fields = PREDICTOR_FIELDS_3 if is_3_variable else PREDICTOR_FIELDS_2
     variables = ["X1", "X2", "X3"] if is_3_variable else ["X1", "X2"]
@@ -209,35 +191,31 @@ def fit_regression(
             ]
         return [float(row["jumlah_produksi"]), float(row["jumlah_transaksi"])]
 
-    x_train = np.asarray([predictor_values(row) for row in train], dtype=float)
-    y_train = np.asarray([row[TARGET_FIELD] for row in train], dtype=float)
-    x_test = np.asarray([predictor_values(row) for row in test], dtype=float)
-    y_test = np.asarray([row[TARGET_FIELD] for row in test], dtype=float)
-
+    x_data = np.asarray([predictor_values(row) for row in selected_data], dtype=float)
+    y_data = np.asarray([row[TARGET_FIELD] for row in selected_data], dtype=float)
     sklearn_model = LinearRegression(fit_intercept=True)
-    sklearn_model.fit(x_train, y_train)
-    y_train_pred = sklearn_model.predict(x_train)
-    y_test_pred = sklearn_model.predict(x_test)
+    sklearn_model.fit(x_data, y_data)
+    y_data_pred = sklearn_model.predict(x_data)
 
-    ols_x_train = sm.add_constant(x_train, has_constant="add")
-    ols_model = sm.OLS(y_train, ols_x_train).fit()
+    ols_x_data = sm.add_constant(x_data, has_constant="add")
+    ols_model = sm.OLS(y_data, ols_x_data).fit()
     params = np.asarray(ols_model.params, dtype=float)
     coefficients = [float(value) for value in sklearn_model.coef_]
     intercept = float(sklearn_model.intercept_)
     if not np.allclose(params, [intercept, *coefficients], rtol=1e-7, atol=1e-7):
         raise RuntimeError("Koefisien scikit-learn dan statsmodels tidak konsisten.")
 
-    train_r2 = float(r2_score(y_train, y_train_pred))
-    test_r2 = float(r2_score(y_test, y_test_pred))
-    predictors = x_train.shape[1]
+    selected_r2 = float(r2_score(y_data, y_data_pred))
+    test_r2 = None
+    predictors = x_data.shape[1]
     adjusted_r2 = (
-        1 - (1 - train_r2) * (len(y_train) - 1) / (len(y_train) - predictors - 1)
-        if len(y_train) > predictors + 1 else None
+        1 - (1 - selected_r2) * (len(y_data) - 1) / (len(y_data) - predictors - 1)
+        if len(y_data) > predictors + 1 else None
     )
-    mae = float(mean_absolute_error(y_test, y_test_pred))
-    mse = float(mean_squared_error(y_test, y_test_pred))
+    mae = float(mean_absolute_error(y_data, y_data_pred))
+    mse = float(mean_squared_error(y_data, y_data_pred))
     rmse = float(np.sqrt(mse))
-    mape = calculate_mape(y_test, y_test_pred)
+    mape = calculate_mape(y_data, y_data_pred)
 
     coefficient_names = ["Konstanta (a)", "X1 — Jumlah Produksi"]
     if is_3_variable:
@@ -258,7 +236,7 @@ def fit_regression(
 
     points = []
     monthly: dict[tuple[int, int], dict[str, float]] = {}
-    for row, actual, predicted in zip(test, y_test, y_test_pred):
+    for row, actual, predicted in zip(selected_data, y_data, y_data_pred):
         year, month = int(row["tahun"]), int(row["bulan"])
         actual_value, predicted_value = float(actual), float(predicted)
         point = {
@@ -294,19 +272,11 @@ def fit_regression(
         for row in valid_rows
     ]
 
-    train_start = date(train_periods_list[0][0], train_periods_list[0][1], 1)
-    train_end_period = train_periods_list[-1]
-    test_start_period = test_periods_list[0]
-    test_end_period = test_periods_list[-1]
-    train_end = date(train_end_period[0], train_end_period[1], monthrange(*train_end_period)[1])
-    test_start = date(test_start_period[0], test_start_period[1], 1)
-    test_end = date(test_end_period[0], test_end_period[1], monthrange(*test_end_period)[1])
+    selected_data_start = date(analysis_periods[0][0], analysis_periods[0][1], 1)
+    selected_data_end_period = analysis_periods[-1]
+    selected_data_end = date(selected_data_end_period[0], selected_data_end_period[1], monthrange(*selected_data_end_period)[1])
     equation = _equation_multi(intercept, coefficients, variables)
-    split_desc = (
-        "Seluruh data (100% latih, evaluasi in-sample)."
-        if full_data_mode
-        else f"Pembagian kronologis per bulan; {int(round(train_ratio * 100))}% periode awal untuk data latih dan {int(round((1 - train_ratio) * 100))}% periode akhir untuk data uji."
-    )
+    evaluation_desc = "Satu kumpulan data terpilih; koefisien dan metrik dihitung pada kumpulan observasi yang sama (in-sample)."
     details = {
         "model_type": model_type,
         "variabel": (
@@ -316,40 +286,40 @@ def fit_regression(
         "x2_scale": X2_SCALE if is_3_variable else 1,
         "x2_unit": X2_UNIT if is_3_variable else "Jumlah Transaksi",
         "predictor_fields": list(predictor_fields),
-        "train_ratio": train_ratio,
-        "split_method": split_desc,
-        "training_months": [f"{year:04d}-{month:02d}" for year, month in train_periods_list],
-        "testing_months": [f"{year:04d}-{month:02d}" for year, month in test_periods_list],
+        "evaluation_mode": "selected_data_in_sample",
+        "evaluation_description": evaluation_desc,
+        "analysis_months": [f"{year:04d}-{month:02d}" for year, month in analysis_periods],
         "jumlah_data_dikeluarkan": 0,
-        "mape_valid_count": len(y_test) if mape is not None else 0,
-        "mape_status": "MAPE dihitung pada data uji; seluruh Y aktual bukan nol." if mape is not None
+        "mape_valid_count": len(y_data) if mape is not None else 0,
+        "mape_status": "MAPE dihitung pada data terpilih; seluruh Y aktual bukan nol." if mape is not None
             else "MAPE tidak dihitung karena terdapat Y aktual nol atau data metrik tidak valid.",
-        "inferensi_training": inference,
-        "titik_uji": points,
-        "agregasi_uji_bulanan": monthly_points,
+        "inferensi_data_terpilih": inference,
+        "titik_analisis": points,
+        "agregasi_analisis_bulanan": monthly_points,
         "observasi": observations,
         "catatan": (
-            "Koefisien dihitung dinamis dengan rumus kuadrat terkecil (OLS) dari data latih; "
+            "Koefisien dihitung dengan rumus kuadrat terkecil (OLS) pada data terpilih; "
             f"hasil mencakup {len(periods)} periode bulanan ({len(valid_rows)} catatan penjualan) "
             "dan menunjukkan hubungan statistik, bukan bukti sebab-akibat."
         ),
     }
     return {
-        "model_version": "linear-regression-time-split-v1",
+        "model_version": "linear-regression-selected-data-v2",
         "model_type": model_type,
         "jumlah_observasi": len(valid_rows),
-        "jumlah_baris_latih": len(train),
-        "jumlah_baris_uji": len(test),
-        "train_mulai": train_start,
-        "train_selesai": train_end,
-        "test_mulai": test_start,
-        "test_selesai": test_end,
+        "jumlah_data_analisis": len(valid_rows),
+        "jumlah_baris_latih": 0,
+        "jumlah_baris_uji": 0,
+        "train_mulai": selected_data_start,
+        "train_selesai": selected_data_end,
+        "test_mulai": None,
+        "test_selesai": None,
         "konstanta_a": intercept,
         "koefisien_b1": coefficients[0] if len(coefficients) > 0 else None,
         "koefisien_b2": coefficients[1] if len(coefficients) > 1 else None,
         "koefisien_b3": coefficients[2] if is_3_variable and len(coefficients) > 2 else None,
         "persamaan_regresi": equation,
-        "r2_train": train_r2,
+        "r2_train": selected_r2,
         "adjusted_r2": adjusted_r2,
         "r2_test": test_r2,
         "mae": mae,
@@ -361,27 +331,63 @@ def fit_regression(
 
 
 def compute_current_analysis(
-    role: str, model_type: str = MODEL_2_VARIABLE, *, data_scope: str | None = None, train_ratio: float = 0.75,
+    role: str, model_type: str = MODEL_2_VARIABLE, *,
+    period_start: tuple[int, int] | None = None, period_end: tuple[int, int] | None = None,
+    product_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """Hitung model terbaru secara dinamis dari data di database; memerlukan izin Admin."""
     require_permission(role, "run_regression")
     model_type = _model_type(model_type)
-    scope = None if data_scope in (None, "", "all") else data_scope
-    rows = sales_service.list_sales(role, data_scope=scope)
-    if train_ratio == 0.75:
-        return fit_regression(rows, model_type)
-    return fit_regression(rows, model_type, train_ratio=train_ratio)
+    rows = sales_service.list_sales(role)
+    if period_start is not None and period_end is not None and period_start > period_end:
+        raise ValueError("Periode awal tidak boleh melewati periode akhir.")
+    if period_start is not None:
+        rows = [row for row in rows if (int(row["tahun"]), int(row["bulan"])) >= period_start]
+    if period_end is not None:
+        rows = [row for row in rows if (int(row["tahun"]), int(row["bulan"])) <= period_end]
+    if product_ids is not None:
+        selected_ids = {int(product_id) for product_id in product_ids}
+        rows = [row for row in rows if int(row["produk_id"]) in selected_ids]
+    result = fit_regression(rows, model_type)
+    result["details"]["data_scope"] = "all"
+    result["details"]["period_start"] = list(period_start) if period_start else None
+    result["details"]["period_end"] = list(period_end) if period_end else None
+    result["details"]["product_ids"] = sorted({int(row["produk_id"]) for row in rows})
+    result["details"]["produk_terpilih"] = sorted({row["nama_produk"] for row in rows})
+    return result
 
 
 def run_and_save(
-    role: str, actor_id: int, model_type: str = MODEL_2_VARIABLE, *, data_scope: str | None = None, train_ratio: float = 0.75,
+    role: str, actor_id: int, model_type: str = MODEL_2_VARIABLE, *,
+    analysis_name: str,
+    period_start: tuple[int, int] | None = None, period_end: tuple[int, int] | None = None,
+    product_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     require_permission(role, "run_regression")
     model_type = _model_type(model_type)
+    result = compute_current_analysis(
+        role, model_type, period_start=period_start,
+        period_end=period_end, product_ids=product_ids,
+    )
+    return save_analysis_result(role, actor_id, result, analysis_name=analysis_name)
+
+
+def save_analysis_result(
+    role: str, actor_id: int, result: dict[str, Any], *, analysis_name: str = "",
+) -> dict[str, Any]:
+    """Simpan hasil analisis yang sudah dihitung Admin tanpa menghitung ulang."""
+    require_permission(role, "run_regression")
     if isinstance(actor_id, bool) or not isinstance(actor_id, int) or actor_id <= 0:
         raise ValueError("ID Admin tidak valid.")
-    result = compute_current_analysis(role, model_type, data_scope=data_scope, train_ratio=train_ratio)
-    result_id = repository.save_result(actor_id, result)
+    if not isinstance(analysis_name, str) or not analysis_name.strip():
+        raise ValueError("Nama analisis wajib diisi.")
+    analysis_name = analysis_name.strip()
+    if len(analysis_name) > 120:
+        raise ValueError("Nama analisis maksimal 120 karakter.")
+    if not isinstance(result, dict) or not result.get("details", {}).get("observasi"):
+        raise ValueError("Hasil analisis tidak valid atau tidak memiliki observasi.")
+    _model_type(result.get("model_type"))
+    result_id = repository.save_result(actor_id, result, analysis_name)
     return get_result(role, result_id)
 
 

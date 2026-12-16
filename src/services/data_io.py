@@ -96,18 +96,17 @@ def export_products_template_excel() -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Data Produk"
-    sample = [
-        ["PRD-009", "Contoh Jersey Custom", 85000, "Jersey sablon custom bahan dryfit", "Aktif"],
-    ]
-    _style_sheet(ws, PRODUCT_HEADERS, sample)
+    # Template hanya memuat header agar tidak ada nilai buatan yang dapat
+    # terimpor sebagai produk nyata tanpa sengaja.
+    _style_sheet(ws, PRODUCT_HEADERS, [])
     guide = wb.create_sheet("Petunjuk")
     _style_sheet(
         guide,
         ["Kolom", "Wajib?", "Keterangan"],
         [
-            ["Kode Produk", "Opsional", "Jika dikosongkan akan dibuat otomatis (PRD-XXX)."],
+            ["Kode Produk", "Opsional", "Jika dikosongkan, kode dibuat otomatis oleh aplikasi."],
             ["Nama Produk", "Wajib", "Nama jenis produk (juga menerima header 'Nama Barang')."],
-            ["Harga Jual (Rp)", "Opsional", "Harga jual per unit dalam Rupiah (angka bulat, misal 65000)."],
+            ["Harga Jual (Rp)", "Opsional", "Harga jual per unit dalam Rupiah sebagai angka bulat."],
             ["Deskripsi", "Opsional", "Keterangan singkat produk."],
             ["Status", "Opsional", "Isi 'Aktif' atau 'Nonaktif' (default: Aktif)."],
         ],
@@ -141,16 +140,13 @@ def export_sales_excel(rows: list[dict]) -> bytes:
     return buf.getvalue()
 
 
-def export_sales_template_excel(default_year: int | None = None) -> bytes:
-    year = default_year or date.today().year
+def export_sales_template_excel() -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Data Penjualan"
-    sample = [
-        [1, "Jaket Training", "Januari", year, 8, 945000, 3, 7],
-        [2, "Kaos Custom", "Januari", year, 106, 6435000, 76, 99],
-    ]
-    _style_sheet(ws, SALES_HEADERS, sample)
+    # Tidak menyertakan transaksi contoh; semua baris harus berasal dari data
+    # yang dimasukkan pengguna atau sumber penelitian.
+    _style_sheet(ws, SALES_HEADERS, [])
     guide = wb.create_sheet("Petunjuk")
     _style_sheet(
         guide,
@@ -158,10 +154,10 @@ def export_sales_template_excel(default_year: int | None = None) -> bytes:
         [
             ["No", "Opsional", "Nomor urut baris (sesuai Tabel 4.26)."],
             ["Nama Barang", "Wajib", "Nama produk sesuai Data Produk (mendukung header 'Nama Produk')."],
-            ["Bulan", "Wajib", "Nama bulan (Januari–Desember) atau angka 1–12. Boleh juga 'Januari 2026'."],
-            ["Tahun", "Opsional", "Tahun 4 digit (misal 2026). Jika kosong, otomatis memakai tahun pada pilihan import."],
+            ["Bulan", "Wajib", "Nama bulan (Januari–Desember) atau angka 1–12."],
+            ["Tahun", "Opsional", "Tahun 4 digit. Jika kosong, otomatis memakai tahun pada pilihan import."],
             ["Jumlah Produksi (X1)", "Wajib", "Jumlah unit yang diproduksi (angka bulat >= 0)."],
-            ["Nilai Penjualan (X2)", "Opsional", "Total omzet dalam Rupiah (misal 945000). Jika kosong, otomatis dihitung dari Harga Jual × Terjual."],
+            ["Nilai Penjualan (X2)", "Opsional", "Total omzet dalam Rupiah. Jika kosong, otomatis dihitung dari Harga Jual × Terjual."],
             ["Jumlah Transaksi (X3)", "Wajib", "Jumlah transaksi penjualan (angka bulat >= 0)."],
             ["Jumlah Terjual (Y)", "Wajib", "Jumlah unit produk terjual (angka bulat >= 0)."],
             ["Format Harian (Tabel 4.2)", "Didukung", "Anda juga dapat mengunggah tabel harian (kolom Tanggal, Nama Produk, X1, X2 Harga Jual, X3, Y); sistem otomatis merekap per bulan."],
@@ -181,8 +177,8 @@ def _read_tabular_file(file_bytes: bytes, filename: str) -> tuple[list[str], lis
     lower = (filename or "").lower()
     if lower.endswith(".csv"):
         text = file_bytes.decode("utf-8-sig", errors="replace")
-        sample = text[:2048]
-        delimiter = ";" if sample.count(";") > sample.count(",") else ","
+        preview_text = text[:2048]
+        delimiter = ";" if preview_text.count(";") > preview_text.count(",") else ","
         reader = list(csv.reader(StringIO(text), delimiter=delimiter))
         non_empty = [row for row in reader if any(str(c or "").strip() for c in row)]
         if not non_empty:

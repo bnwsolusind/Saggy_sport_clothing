@@ -56,7 +56,7 @@ def _create_sale_dialog(role: str, active_products: list[dict]) -> None:
         revenue_input = st.text_input(
             "Nilai Penjualan",
             value="",
-            placeholder="Contoh: 2600000",
+            placeholder="Masukkan nilai penjualan dalam Rupiah",
             help="Opsional dalam Rupiah; otomatis dihitung dari harga produk jika dikosongkan.",
         )
         source_note = st.text_input("Keterangan (opsional)", max_chars=500)

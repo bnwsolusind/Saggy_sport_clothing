@@ -132,10 +132,11 @@ def build_excel(bundle: dict) -> bytes:
             ("Tipe Model", "Regresi Linear Berganda 3 Variabel" if is_3_variable else "Regresi Linear Berganda 2 Variabel"),
             ("Versi Model", snapshot["model_version"]), ("Tanggal Analisis", snapshot["waktu_analisis"]),
             ("Jumlah Observasi", snapshot["jumlah_observasi"]),
-            ("Periode Training", f"{snapshot['train_mulai']} - {snapshot['train_selesai']}"),
-            ("Jumlah Baris Training", snapshot["jumlah_baris_latih"]),
-            ("Periode Testing", f"{snapshot['test_mulai']} - {snapshot['test_selesai']}"),
-            ("Jumlah Baris Testing", snapshot["jumlah_baris_uji"]),
+            ("Mode Evaluasi", "Satu kumpulan data (in-sample)" if snapshot.get("details", {}).get("evaluation_mode") == "selected_data_in_sample" else "Snapshot historis"),
+            ("Cakupan Data", snapshot.get("details", {}).get("data_scope")),
+            ("Produk Terpilih", ", ".join(snapshot.get("details", {}).get("produk_terpilih", [])) or None),
+            ("Periode Data", f"{snapshot['train_mulai']} - {snapshot['train_selesai']}"),
+            ("Jumlah Data Terpilih", snapshot["jumlah_observasi"]),
             ("Variabel X1", "Jumlah Produksi"),
             ("Variabel X2", "Nilai Penjualan per Bulan (juta Rupiah)" if is_3_variable else "Jumlah Transaksi"),
             ("Variabel X3", "Jumlah Transaksi" if is_3_variable else None),
@@ -143,16 +144,17 @@ def build_excel(bundle: dict) -> bytes:
             ("Konstanta a", snapshot["konstanta_a"]), ("Koefisien b1 / X1", snapshot["koefisien_b1"]),
             ("Koefisien b2 / X2", snapshot["koefisien_b2"]),
             ("Koefisien b3 / X3", snapshot.get("koefisien_b3") if is_3_variable else None),
-            ("R2 Training", snapshot["r2"]),
-            ("Adjusted R2", snapshot["adjusted_r2"]), ("R2 Testing", snapshot["r2_test"]),
-            ("MAE Testing", snapshot["mae"]), ("MSE Testing", snapshot["mse"]),
-            ("RMSE Testing", snapshot["rmse"]), ("MAPE Testing (%)", snapshot["mape"]),
+            ("R2 pada Data Terpilih", snapshot["r2"]),
+            ("Adjusted R2 pada Data Terpilih", snapshot["adjusted_r2"]),
+            ("R2 Testing", snapshot["r2_test"] if snapshot.get("details", {}).get("evaluation_mode") != "selected_data_in_sample" else None),
+            ("MAE pada Data Terpilih", snapshot["mae"]), ("MSE pada Data Terpilih", snapshot["mse"]),
+            ("RMSE pada Data Terpilih", snapshot["rmse"]), ("MAPE pada Data Terpilih (%)", snapshot["mape"]),
         ]
         info = [(label, value) for label, value in info if value is not None]
         regression_rows.extend([[label, value] for label, value in info])
-        inference = snapshot.get("details", {}).get("inferensi_training", {})
+        inference = snapshot.get("details", {}).get("inferensi_data_terpilih", snapshot.get("details", {}).get("inferensi_training", {}))
         regression_rows.append(["", ""])
-        regression_rows.append(["Parameter OLS (Training)", "Koefisien", "Standard Error", "t", "P-value", "CI 95% bawah", "CI 95% atas"])
+        regression_rows.append(["Parameter OLS (Data Terpilih)", "Koefisien", "Standard Error", "t", "P-value", "CI 95% bawah", "CI 95% atas"])
         for name, stats in inference.items():
             regression_rows.append([
                 name, stats.get("koefisien"), stats.get("standard_error"), stats.get("t"),
@@ -218,7 +220,8 @@ def _pdf_table(rows: list[list], widths: list[float], *, font_size: float = 7.4)
 
 
 def _actual_prediction_chart(snapshot: dict, width: float = 470, height: float = 230):
-    points = snapshot.get("details", {}).get("titik_uji", [])
+    details = snapshot.get("details", {})
+    points = details.get("titik_analisis", details.get("titik_uji", []))
     if not points:
         return None
     drawing = Drawing(width, height)
@@ -239,7 +242,8 @@ def _actual_prediction_chart(snapshot: dict, width: float = 470, height: float =
         drawing.add(Circle(sx(float(point["aktual"])), sy(float(point["prediksi"])), 3.1, fillColor=color, strokeColor=color))
     drawing.add(String(left + chart_w / 2 - 40, 8, "Aktual Y (unit)", fontSize=8, fillColor=colors.HexColor("#263445")))
     drawing.add(String(5, bottom + chart_h / 2, "Prediksi Y", fontSize=8, fillColor=colors.HexColor("#263445"), angle=90))
-    drawing.add(String(left, height - 16, "Aktual dan Prediksi pada Data Testing", fontSize=10, fillColor=colors.HexColor(f"#{NAVY}")))
+    chart_title = "Aktual dan Estimasi Data Terpilih" if details.get("evaluation_mode") == "selected_data_in_sample" else "Aktual dan Prediksi pada Snapshot"
+    drawing.add(String(left, height - 16, chart_title, fontSize=10, fillColor=colors.HexColor(f"#{NAVY}")))
     return drawing
 
 
@@ -309,32 +313,33 @@ def build_pdf(bundle: dict) -> bytes:
         variables = "X1 Produksi · X2 Nilai Penjualan (juta Rupiah) · X3 Jumlah Transaksi · Y Produk Terjual" if is_3_variable \
             else "X1 Produksi · X2 Transaksi · Y Produk Terjual"
         model_title = "Regresi Linear Berganda 3 Variabel" if is_3_variable else "Regresi Linear Berganda 2 Variabel"
+        one_dataset = snapshot.get("details", {}).get("evaluation_mode") == "selected_data_in_sample"
         regression = [
             ["Item", "Nilai", "Item", "Nilai"],
             ["Tipe model", model_title, "ID Snapshot", snapshot["id"]],
             ["Tanggal analisis", snapshot["waktu_analisis"], "Jumlah observasi", snapshot["jumlah_observasi"]],
-            ["Training", f"{snapshot['train_mulai']} - {snapshot['train_selesai']} ({snapshot['jumlah_baris_latih']} baris)",
-             "Testing", f"{snapshot['test_mulai']} - {snapshot['test_selesai']} ({snapshot['jumlah_baris_uji']} baris)"],
+            ["Metode evaluasi", "Satu kumpulan data (in-sample)" if one_dataset else "Snapshot historis",
+             "Periode", f"{snapshot['train_mulai']} - {snapshot['train_selesai']}"],
             ["Variabel", variables, "Persamaan", snapshot["persamaan_regresi"]],
             ["Konstanta a", _number(snapshot["konstanta_a"], 10), "Koefisien X1", _number(snapshot["koefisien_b1"], 10)],
         ]
         if is_3_variable:
             regression.extend([
                 ["Koefisien X2", _number(snapshot["koefisien_b2"], 10), "Koefisien X3", _number(snapshot.get("koefisien_b3"), 10)],
-                ["R2 Training", _number(snapshot["r2"], 10), "Adjusted R2", _number(snapshot["adjusted_r2"], 10)],
+                ["R2 Data Terpilih", _number(snapshot["r2"], 10), "Adjusted R2", _number(snapshot["adjusted_r2"], 10)],
             ])
         else:
             regression.extend([
-                ["Koefisien X2", _number(snapshot["koefisien_b2"], 10), "R2 Training", _number(snapshot["r2"], 10)],
-                ["Adjusted R2", _number(snapshot["adjusted_r2"], 10), "R2 Testing", _number(snapshot["r2_test"], 10)],
+                ["Koefisien X2", _number(snapshot["koefisien_b2"], 10), "R2 Data Terpilih", _number(snapshot["r2"], 10)],
+                ["Adjusted R2", _number(snapshot["adjusted_r2"], 10), "Cakupan", str(snapshot.get("details", {}).get("data_scope") or "Tidak tercatat")],
             ])
-        if is_3_variable:
+        if is_3_variable and not one_dataset:
             regression.append(["R2 Testing", _number(snapshot["r2_test"], 10), "MAE", _number(snapshot["mae"], 6)])
             regression.append(["MSE", _number(snapshot["mse"], 6), "RMSE", _number(snapshot["rmse"], 6)])
             regression.append(["MAPE (%)", _number(snapshot["mape"], 6), "", ""])
         else:
-            regression.append(["MAE", _number(snapshot["mae"], 6), "MSE", _number(snapshot["mse"], 6)])
-            regression.append(["RMSE", _number(snapshot["rmse"], 6), "MAPE (%)", _number(snapshot["mape"], 6)])
+            regression.append(["MAE pada data terpilih", _number(snapshot["mae"], 6), "MSE", _number(snapshot["mse"], 6)])
+            regression.append(["RMSE pada data terpilih", _number(snapshot["rmse"], 6), "MAPE (%)", _number(snapshot["mape"], 6)])
         story.append(_pdf_table(regression, [100, 260, 100, 260]))
         for line in bundle["regression_interpretation"]:
             story.append(Paragraph(escape(line), styles["Small"]))

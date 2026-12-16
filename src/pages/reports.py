@@ -18,7 +18,7 @@ def _number(value, decimals: int = 0) -> str:
 
 def _selected_snapshot_label(row: dict) -> str:
     model_label = "3 Variabel" if (row.get("model_type") or "2_variable") == "3_variable" else "2 Variabel"
-    return f"#{row['id']} · {model_label} · {row['waktu_analisis']} · {row['jumlah_observasi']} data"
+    return f"{row.get('model_name') or 'Analisis'} · {model_label} · {row['waktu_analisis']} · {row['jumlah_observasi']} data"
 
 
 def _preview(bundle: dict) -> None:
@@ -72,16 +72,21 @@ def _preview(bundle: dict) -> None:
         else:
             is_3_variable = (snapshot.get("model_type") or "2_variable") == "3_variable"
             st.caption(
-                f"Analisis #{snapshot['id']} · {'Regresi 3 Variabel' if is_3_variable else 'Regresi 2 Variabel'} · "
+                f"{snapshot.get('model_name') or 'Analisis'} · {'Regresi 3 Variabel' if is_3_variable else 'Regresi 2 Variabel'} · "
                 f"{snapshot['waktu_analisis']} · {snapshot['jumlah_observasi']} data"
             )
-            if snapshot["train_mulai"] == snapshot["test_mulai"] and snapshot["train_selesai"] == snapshot["test_selesai"]:
+            one_dataset = snapshot.get("details", {}).get("evaluation_mode") == "selected_data_in_sample"
+            if one_dataset:
+                st.write(f"Data terpilih: {snapshot['train_mulai']} s.d. {snapshot['train_selesai']} · {snapshot['jumlah_observasi']} observasi · tanpa pemisahan latih/uji")
+                details = snapshot.get("details", {})
+                st.caption(f"Cakupan: {details.get('data_scope', '—')} · Produk: {', '.join(details.get('produk_terpilih', [])) or '—'}")
+            elif snapshot["train_mulai"] == snapshot["test_mulai"] and snapshot["train_selesai"] == snapshot["test_selesai"]:
                 st.write(f"Periode data: {snapshot['train_mulai']} s.d. {snapshot['train_selesai']} · {snapshot['jumlah_observasi']} catatan")
             else:
                 st.write(f"Periode data: {snapshot['train_mulai']} s.d. {snapshot['test_selesai']} · {snapshot['jumlah_observasi']} catatan")
             st.code(snapshot["persamaan_regresi"], language=None)
             cols = st.columns(4)
-            for col, label, value in zip(cols, ("R² (Akurasi)", "Adjusted R²", "RMSE", "MAPE"),
+            for col, label, value in zip(cols, ("R² data terpilih" if one_dataset else "R² data latih", "Adjusted R²", "RMSE", "MAPE"),
                                          (snapshot["r2"], snapshot["adjusted_r2"], snapshot["rmse"], snapshot["mape"])):
                 suffix = "%" if label == "MAPE" and value is not None else ""
                 col.metric(label, _number(value, 4) + suffix)
@@ -90,13 +95,13 @@ def _preview(bundle: dict) -> None:
                 "Standard error": stats.get("standard_error"), "t": stats.get("t"),
                 "P-value": stats.get("p_value"), "CI 95% bawah": stats.get("ci_95_bawah"),
                 "CI 95% atas": stats.get("ci_95_atas"),
-            } for name, stats in snapshot.get("details", {}).get("inferensi_training", {}).items()],
+            } for name, stats in snapshot.get("details", {}).get("inferensi_data_terpilih", snapshot.get("details", {}).get("inferensi_training", {})).items()],
                 hide_index=True, width="stretch")
             for line in bundle["regression_interpretation"]:
                 st.write(f"- {line}")
-            points = snapshot.get("details", {}).get("titik_uji", [])
+            points = snapshot.get("details", {}).get("titik_analisis", snapshot.get("details", {}).get("titik_uji", []))
             if points:
-                st.markdown("**Perbandingan Penjualan Asli vs Prediksi**")
+                st.markdown("**Aktual dan Estimasi Model**" if one_dataset else "**Perbandingan Penjualan Asli vs Prediksi**")
                 st.dataframe([{
                     "Periode": f"{MONTHS[int(row['bulan']) - 1]} {row['tahun']}",
                     "Produk": row["nama_produk"], "Penjualan Asli": row["aktual"],
@@ -118,7 +123,7 @@ def _preview(bundle: dict) -> None:
             }),
             "Estimasi (desimal)": row["prediksi_kontinu"],
             "Perkiraan (unit)": row["prediksi_pembulatan"],
-            "Model": f"#{row['model_id']}",
+            "Model": row.get("model_name") or f"#{row['model_id']}",
             "Metode": "Regresi 3 Variabel"
             if (row.get("model_type") or "2_variable") == "3_variable" else "Regresi 2 Variabel",
             "Persamaan": row["persamaan_regresi"], "Dibuat Oleh": row["predicted_by"],

@@ -42,7 +42,7 @@ def _render_result(result: dict, *, saved: bool = False) -> None:
     st.code(result.get("persamaan_regresi") or "Persamaan tidak tersedia", language=None)
     st.caption("Perkiraan ini digunakan untuk perencanaan produksi/stok dan tidak mengubah data penjualan asli.")
     st.caption(
-        f"Model #{result.get('model_id')} · {result.get('model_name', 'Regresi Linear Berganda')} · "
+        f"Model: {result.get('model_name') or 'Nama model tidak tersedia'} · "
         f"{result.get('model_version', '')} · analisis {result.get('waktu_analisis')}"
     )
     prediction_date = result.get("prediksi_pada") or result.get("created_at")
@@ -155,7 +155,7 @@ def _render_history(role: str, products: list[dict]) -> None:
         "Estimasi (desimal)": _format(row["prediksi_kontinu"], 4),
         "Perkiraan (unit)": row["prediksi_pembulatan"],
         "Metode": "Regresi 3 Variabel" if (row.get("model_type") or "2_variable") == "3_variable" else "Regresi 2 Variabel",
-        "Model": f"#{row['model_id']}",
+        "Model": row.get("model_name") or f"#{row['model_id']}",
         "Tanggal Prediksi": row["prediksi_pada"], "Dibuat oleh": row["predicted_by"],
     } for row in rows], hide_index=True, width="stretch")
 
@@ -210,8 +210,9 @@ def render(user: dict) -> None:
             labels = {int(row["id"]): f"{row['nama_produk']} ({row['kode_produk']})" for row in products}
             model_labels = {
                 int(row["id"]): (
-                    f"#{row['id']} · Regresi {'3 Variabel' if (row.get('model_type') or '2_variable') == '3_variable' else '2 Variabel'} · "
-                    f"{row['model_version']} · {row['waktu_analisis']}"
+                    f"{row.get('model_name') or 'Nama analisis tidak tersedia'} · "
+                    f"{'3 Variabel' if (row.get('model_type') or '2_variable') == '3_variable' else '2 Variabel'} · "
+                    f"{row['waktu_analisis']} · {row.get('jumlah_observasi', 0)} observasi"
                 )
                 for row in models
             }
@@ -226,7 +227,10 @@ def render(user: dict) -> None:
             model_type = (chosen_model.get("model_type") or "2_variable") if chosen_model else "2_variable"
             if chosen_model:
                 model_badge = "Regresi 3 Variabel (X1 Produksi, X2 Nilai Penjualan, X3 Transaksi)" if model_type == "3_variable" else "Regresi 2 Variabel (X1 Produksi, X2 Transaksi)"
-                st.caption(f"Model terpilih: **{model_badge}** · `{chosen_model.get('persamaan_regresi', '')}`")
+                st.caption(
+                    f"Nama analisis: **{chosen_model.get('model_name') or 'Nama model tidak tersedia'}** · "
+                    f"{model_badge} · `{chosen_model.get('persamaan_regresi', '')}`"
+                )
 
             tab_manual, tab_batch = st.tabs(["🎯 Prediksi Satuan (Manual)", "📅 Prediksi Otomatis (1 Tahun)"])
 
@@ -238,15 +242,15 @@ def render(user: dict) -> None:
                                            format_func=lambda value: MONTHS[value - 1])
                     year = right.number_input("Tahun prediksi", min_value=2000, max_value=2100,
                                               value=today.year, step=1)
-                    x1 = left.text_input("Jumlah Produksi", value="", placeholder="Contoh: 150 (angka bulat, minimal 0)")
+                    x1 = left.text_input("Jumlah Produksi", value="", placeholder="Masukkan bilangan bulat nonnegatif")
                     if model_type == "3_variable":
                         x2_revenue = left.text_input(
                             "Nilai Penjualan (juta Rupiah)", value="",
-                            placeholder="Contoh: 12.5 (dalam juta Rupiah)",
+                            placeholder="Masukkan nilai dalam juta Rupiah",
                         )
                     else:
                         x2_revenue = None
-                    x2 = right.text_input("Jumlah Transaksi", value="", placeholder="Contoh: 20 (angka bulat, minimal 0)")
+                    x2 = right.text_input("Jumlah Transaksi", value="", placeholder="Masukkan bilangan bulat nonnegatif")
                     calculate = st.form_submit_button("Hitung prediksi", type="primary")
                 if calculate:
                     st.session_state.pop("prediction_preview", None)

@@ -1,5 +1,5 @@
 -- Saggy Sport Clothing — skema Phase 2
--- Jalankan: mysql -u root -p < database/schema.sql
+-- Jalankan dengan kredensial lingkungan MariaDB Anda melalui klien mysql.
 
 CREATE DATABASE IF NOT EXISTS saggy_sport_clothing
   CHARACTER SET utf8mb4

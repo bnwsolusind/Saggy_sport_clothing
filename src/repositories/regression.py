@@ -14,7 +14,7 @@ RESULT_COLUMNS = (
 )
 
 
-def save_result(actor_id: int, result: dict[str, Any]) -> int:
+def save_result(actor_id: int, result: dict[str, Any], model_name: str) -> int:
     details = result["details"]
     details_json = json.dumps(details, ensure_ascii=False, allow_nan=False)
     product_ids = sorted({
@@ -36,7 +36,7 @@ def save_result(actor_id: int, result: dict[str, Any]) -> int:
             "%s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 actor_id,
-                "Regresi Linear Berganda",
+                model_name,
                 result["model_version"],
                 result["jumlah_observasi"],
                 result["train_mulai"],
@@ -87,7 +87,7 @@ def latest_result() -> dict[str, Any] | None:
 def list_results(limit: int = 50) -> list[dict[str, Any]]:
     with cursor(dictionary=True) as db_cursor:
         db_cursor.execute(
-            "SELECT h.id, h.created_by, u.username, h.model_version, h.model_type, h.waktu_analisis, "
+            "SELECT h.id, h.created_by, u.username, h.model_name, h.model_version, h.model_type, h.waktu_analisis, "
             "h.jumlah_observasi, h.jumlah_baris_latih, h.jumlah_baris_uji, h.train_mulai, "
             "h.train_selesai, h.test_mulai, h.test_selesai "
             "FROM hasil_regresi h JOIN users u ON u.id = h.created_by "

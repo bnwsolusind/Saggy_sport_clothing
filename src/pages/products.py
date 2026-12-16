@@ -22,11 +22,11 @@ def _create_product_dialog(role: str) -> None:
         code = st.text_input(
             "Kode produk",
             max_chars=40,
-            placeholder="Contoh: PRD-009",
+            placeholder="Masukkan kode produk",
             help="Kode unik (2–40 karakter, boleh huruf, angka, tanda hubung, atau garis bawah).",
         )
-        name = st.text_input("Nama produk", max_chars=150, placeholder="Contoh: Jersey Voli")
-        price = st.text_input("Harga jual per unit (Rp, opsional)", value="", placeholder="Contoh: 65000")
+        name = st.text_input("Nama produk", max_chars=150, placeholder="Masukkan nama produk")
+        price = st.text_input("Harga jual per unit (Rp, opsional)", value="", placeholder="Masukkan nominal dalam Rupiah")
         description = st.text_area("Deskripsi (opsional)", placeholder="Keterangan bahan atau catatan produk")
         submitted = st.form_submit_button("Simpan produk", width="stretch")
     if submitted:

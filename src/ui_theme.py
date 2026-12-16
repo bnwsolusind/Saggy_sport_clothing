@@ -1,7 +1,12 @@
 """Tema UI modern bergaya Tailwind CSS untuk aplikasi Streamlit Saggy Sport Clothing."""
 
 from html import escape
+import base64
+from pathlib import Path
 import streamlit as st
+
+LOGO_PATH = Path(__file__).resolve().parents[1] / "assets" / "saggy-logo.png"
+LOGO_DATA_URI = "data:image/png;base64," + base64.b64encode(LOGO_PATH.read_bytes()).decode("ascii")
 
 TAILWIND_STYLE = """
 <style>
@@ -157,6 +162,18 @@ section[data-testid="stSidebar"] .stButton > button:hover {
     background: rgba(239, 68, 68, 0.18) !important;
     border-color: rgba(248, 113, 113, 0.45) !important;
     color: #FECACA !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stImage"] {
+    background: #FFFFFF;
+    border-radius: 10px;
+    padding: 0.3rem;
+    margin-bottom: 0.7rem;
+}
+
+div[data-testid="stImage"] {
+    display: flex;
+    justify-content: center;
 }
 
 /* Brand & User Cards inside Sidebar */
@@ -591,32 +608,20 @@ pre, code {
     margin: 1.5rem 0 1.25rem 0;
 }
 
-.ssc-login-badge {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #4F46E5 0%, #0EA5E9 100%);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.6rem;
-    color: #FFFFFF;
-    box-shadow: 0 12px 24px -6px rgba(79, 70, 229, 0.45);
-    margin-bottom: 0.9rem;
-}
-
 .ssc-login-title {
     font-size: 1.65rem;
     font-weight: 800;
     color: #0F172A;
     letter-spacing: -0.025em;
     margin: 0;
+    text-align: center;
 }
 
 .ssc-login-sub {
     font-size: 0.92rem;
     color: #64748B;
     margin-top: 0.3rem;
+    text-align: center;
 }
 </style>
 """
@@ -630,9 +635,10 @@ def apply_modern_theme() -> None:
 def render_login_header() -> None:
     """Header kartu login modern di tengah halaman."""
     st.markdown(
-        """
+        f"""
         <div class="ssc-login-hero">
-            <div class="ssc-login-badge">🏃</div>
+            <img src="{LOGO_DATA_URI}" alt="Logo Saggy Sport Clothing"
+                 style="display:block;width:min(100%, 300px);height:auto;margin:0 auto 14px auto;">
             <div class="ssc-login-title">Saggy Sport Clothing</div>
             <div class="ssc-login-sub">Sistem Analisis &amp; Prediksi Tren Penjualan</div>
         </div>
@@ -647,10 +653,10 @@ def render_sidebar_header(user: dict) -> None:
     role = str(user.get("role", "")).lower()
     role_label = escape(role.capitalize())
     role_class = "ssc-role-admin" if role == "admin" else "ssc-role-owner"
+    st.image(str(LOGO_PATH), width=205)
     st.markdown(
         f"""
         <div class="ssc-brand-card">
-            <div class="ssc-brand-icon">S</div>
             <div>
                 <div class="ssc-brand-title">Saggy Sport Clothing</div>
                 <div class="ssc-brand-sub">Analisis &amp; Prediksi Penjualan</div>

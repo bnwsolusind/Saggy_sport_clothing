@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.permissions import require_permission
-from src.services import regression
+from src.services import regression, sales
 
 MONTHS = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -44,9 +44,9 @@ def _add_trendline(fig: go.Figure, x_vals: list[float], y_vals: list[float], col
 
 
 def _charts(details: dict, *, key_prefix: str = "reg") -> None:
-    points = details.get("titik_uji", [])
+    points = details.get("titik_analisis", details.get("titik_uji", []))
     observations = details.get("observasi", [])
-    monthly = details.get("agregasi_uji_bulanan", [])
+    monthly = details.get("agregasi_analisis_bulanan", details.get("agregasi_uji_bulanan", []))
     if not points or not observations:
         st.info("Snapshot tidak memiliki data grafik.")
         return
@@ -57,7 +57,7 @@ def _charts(details: dict, *, key_prefix: str = "reg") -> None:
     high = max(actual + predicted)
     actual_prediction = go.Figure()
     actual_prediction.add_trace(go.Scatter(
-        x=actual, y=predicted, mode="markers", name="Observasi uji",
+        x=actual, y=predicted, mode="markers", name="Observasi data terpilih",
         text=[point["nama_produk"] for point in points],
         customdata=[_period_label(point["tahun"], point["bulan"]) for point in points],
         marker={"size": 10, "color": "#2563EB", "opacity": 0.8},
@@ -68,7 +68,7 @@ def _charts(details: dict, *, key_prefix: str = "reg") -> None:
         line={"color": "#6B7280", "dash": "dash"},
     ))
     actual_prediction.update_layout(
-        title="Nilai aktual dan prediksi pada data uji", xaxis_title="Aktual Y (unit)",
+        title="Nilai aktual dan estimasi model pada data terpilih", xaxis_title="Aktual Y (unit)",
         yaxis_title="Prediksi Y (unit)", template="plotly_white", height=370,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font={"family": "Plus Jakarta Sans, sans-serif", "color": "#475569"},
@@ -80,7 +80,7 @@ def _charts(details: dict, *, key_prefix: str = "reg") -> None:
         x=predicted,
         y=[float(point["residual"]) for point in points],
         mode="markers",
-        name="Residual uji",
+        name="Residual data terpilih",
         text=[point["nama_produk"] for point in points],
         customdata=[_period_label(point["tahun"], point["bulan"]) for point in points],
         marker={"size": 9, "color": "#8B5CF6", "opacity": 0.75},
@@ -88,7 +88,7 @@ def _charts(details: dict, *, key_prefix: str = "reg") -> None:
     ))
     residuals.add_hline(y=0, line_dash="dash", line_color="#DC2626")
     residuals.update_layout(
-        title="Selisih (Residual) pada data uji", xaxis_title="Prediksi Y (unit)",
+        title="Selisih (Residual) pada data terpilih", xaxis_title="Estimasi Y (unit)",
         yaxis_title="Selisih (aktual − prediksi, unit)", template="plotly_white", height=370,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font={"family": "Plus Jakarta Sans, sans-serif", "color": "#475569"},
@@ -154,7 +154,7 @@ def _charts(details: dict, *, key_prefix: str = "reg") -> None:
             name=name, line={"color": color, "width": 3}, marker={"size": 9},
         ))
     period_chart.update_layout(
-        title="Aktual dan prediksi menurut periode uji", xaxis_title="Periode",
+        title="Aktual dan estimasi model menurut periode", xaxis_title="Periode",
         yaxis_title="Jumlah produk terjual (unit)", template="plotly_white", height=370,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font={"family": "Plus Jakarta Sans, sans-serif", "color": "#475569"},
@@ -219,16 +219,16 @@ def _interpretation(result: dict) -> list[str]:
             f"Setiap kenaikan 1 transaksi cenderung {sign2} perkiraan penjualan sebesar "
             f"{_number(abs(b2), 4)} unit (dengan faktor lain tetap)."
         )
-    r2_val = result.get("r2_test") if result.get("r2_test") is not None else result.get("r2")
-    test_start = result.get("test_mulai")
-    test_end = result.get("test_selesai")
+    r2_val = result.get("r2_train") if result.get("r2_train") is not None else result.get("r2")
+    test_start = result.get("train_mulai")
+    test_end = result.get("train_selesai")
     if isinstance(test_start, date) and isinstance(test_end, date):
         if test_start.year == test_end.year:
             period_text = f"{MONTHS[test_start.month - 1]}–{MONTHS[test_end.month - 1]} {test_end.year}"
         else:
             period_text = f"{MONTHS[test_start.month - 1]} {test_start.year}–{MONTHS[test_end.month - 1]} {test_end.year}"
     else:
-        period_text = "seluruh periode yang tersedia"
+        period_text = "periode data terpilih"
     if r2_val is not None and float(r2_val) < 0:
         sentences.append(
             "Tingkat kecocokan model (R²) bernilai negatif; prediksi model belum lebih baik dari rata-rata penjualan."
@@ -236,7 +236,8 @@ def _interpretation(result: dict) -> list[str]:
     elif r2_val is not None:
         sentences.append(
             f"Tingkat kecocokan model (R²) sebesar {_number(float(r2_val) * 100, 2)}% "
-            f"menunjukkan proporsi variasi penjualan yang berhasil dijelaskan model pada periode {period_text}."
+            f"menunjukkan proporsi variasi penjualan pada data yang sama dengan data pembentukan model ({period_text}); "
+            "ini bukan ukuran performa pada data baru."
         )
     sentences.append(
         "Angka di atas merupakan estimasi statistik untuk membantu perencanaan produksi dan stok."
@@ -317,30 +318,30 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
     is_3_variable = model_type == "3_variable"
     train_start = result.get("train_mulai")
     train_end = result.get("train_selesai")
-    test_start = result.get("test_mulai")
-    test_end = result.get("test_selesai")
     header_prefix = (
-        f"Analisis #{result['id']} · {result['waktu_analisis']}"
+        f"Analisis: {escape(str(result.get('model_name') or ''))} · {result['waktu_analisis']}"
         if result.get("id")
         else "Perhitungan Dinamis (Live — belum disimpan ke riwayat)"
     )
-    is_full_data = (
-        train_start == test_start
-        and train_end == test_end
-        and result.get("jumlah_baris_latih") == result.get("jumlah_baris_uji")
-    )
-    if is_full_data:
+    is_one_dataset = details.get("evaluation_mode") == "selected_data_in_sample"
+    if is_one_dataset:
         st.caption(
-            f"{header_prefix} · "
-            f"{result['jumlah_observasi']} catatan penjualan · "
-            f"Periode {train_start}–{train_end}"
+            f"{header_prefix} · {result['jumlah_observasi']} observasi terpilih · "
+            f"Periode {train_start}–{train_end} · tanpa pemisahan latih/uji"
+        )
+    elif result.get("jumlah_baris_uji"):
+        st.caption(
+            f"{header_prefix} · {result['jumlah_observasi']} observasi · "
+            f"Data latih {result.get('train_mulai')}–{result.get('train_selesai')} "
+            f"({result.get('jumlah_baris_latih')} baris), data uji {result.get('test_mulai')}–{result.get('test_selesai')} "
+            f"({result.get('jumlah_baris_uji')} baris)"
         )
     else:
-        st.caption(
-            f"{header_prefix} · "
-            f"{result['jumlah_observasi']} catatan penjualan · "
-            f"Periode {train_start}–{test_end}"
-        )
+        st.caption(f"{header_prefix} · {result['jumlah_observasi']} observasi · rincian pemisahan tidak tercatat")
+    scope_labels = {"research": "Data penelitian", "operasional": "Data operasional", "all": "Semua data"}
+    if details.get("data_scope"):
+        products = ", ".join(details.get("produk_terpilih", [])) or "—"
+        st.caption(f"Cakupan: {scope_labels.get(details['data_scope'], details['data_scope'])} · Produk: {products}")
 
     model_label = "Regresi Linear Berganda 3 Variabel" if is_3_variable else "Regresi Linear Berganda 2 Variabel"
     eq_text = escape(str(result.get("persamaan_regresi") or "Persamaan tidak tersimpan"))
@@ -381,9 +382,9 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
     ])
 
     with tab_summary:
-        st.subheader("Tingkat Akurasi Model")
+        st.subheader("Kecocokan Model pada Data Terpilih")
         metric_cols = st.columns(4, gap="medium")
-        r2_val = result.get("r2") if result.get("r2") is not None else result.get("r2_train")
+        r2_val = result.get("r2_train") if result.get("r2_train") is not None else result.get("r2")
         mape_val = result.get("mape")
         if mape_val is None:
             accuracy_label = "—"
@@ -393,16 +394,16 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
             accuracy_label = "Baik"
         else:
             accuracy_label = "Cukup"
-        metric_cols[0].metric("Koefisien Determinasi (R²)", f"{_number(float(r2_val) * 100, 2)}%" if r2_val is not None else "—")
+        metric_cols[0].metric("R² pada data terpilih" if is_one_dataset else "R² data latih", f"{_number(float(r2_val) * 100, 2)}%" if r2_val is not None else "—")
         metric_cols[1].metric("Adjusted R²", _number(result.get("adjusted_r2"), 4))
-        metric_cols[2].metric("MAE (Rata-rata Galat)", f"{_number(result.get('mae'), 2)} unit")
-        metric_cols[3].metric("RMSE", f"{_number(result.get('rmse'), 2)} unit")
+        metric_cols[2].metric("MAE pada data terpilih" if is_one_dataset else "MAE data uji", f"{_number(result.get('mae'), 2)} unit")
+        metric_cols[3].metric("RMSE pada data terpilih" if is_one_dataset else "RMSE data uji", f"{_number(result.get('rmse'), 2)} unit")
         st.markdown("<div style='height: 0.5rem'></div>", unsafe_allow_html=True)
         metric_cols = st.columns(4, gap="medium")
         metric_cols[0].metric("MSE", f"{_number(result.get('mse'), 2)} unit²")
         metric_cols[1].metric("MAPE (Persentase Galat)", f"{_number(mape_val, 2)}%" if mape_val is not None else "Tidak valid")
         metric_cols[2].metric("Jumlah Data Diolah", result.get("jumlah_observasi", 0))
-        metric_cols[3].metric("Kategori Akurasi", accuracy_label)
+        metric_cols[3].metric("Kategori MAPE", accuracy_label)
 
         with st.container(border=True):
             st.subheader("Interpretasi Hasil")
@@ -413,8 +414,8 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
         _charts(details, key_prefix=key_prefix)
 
     with tab_stats:
-        st.subheader("Rincian Koefisien & Uji Statistik")
-        inference = details.get("inferensi_training", {})
+        st.subheader("Rincian Koefisien & Statistik Data Terpilih")
+        inference = details.get("inferensi_data_terpilih", details.get("inferensi_training", {}))
         coefficient_terms = ["Konstanta (a)", "X1 — Jumlah Produksi"]
         if is_3_variable:
             coefficient_terms.extend(["X2 — Nilai Penjualan (juta Rupiah)", "X3 — Jumlah Transaksi"])
@@ -433,11 +434,16 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
                 "CI 95% atas": _number(values.get("ci_95_atas"), 6),
             })
         st.dataframe(coefficient_rows, hide_index=True, width="stretch")
-        st.caption("Angka statistik di atas dihitung dari seluruh data penjualan untuk melihat seberapa kuat pengaruh tiap variabel.")
+        st.caption(
+            "Koefisien dan metrik dihitung dari kumpulan data yang sama. Hasil ini menggambarkan kecocokan pada data terpilih, bukan performa pada data baru. "
+            "Hubungan statistik tidak otomatis membuktikan sebab-akibat."
+            if is_one_dataset else
+            "Koefisien dan statistik snapshot historis mengikuti konfigurasi saat disimpan. Hubungan statistik tidak otomatis membuktikan sebab-akibat."
+        )
 
         observations = details.get("observasi", [])
-        test_points = details.get("titik_uji", [])
-        if observations or test_points:
+        analysis_points = details.get("titik_analisis", details.get("titik_uji", []))
+        if observations or analysis_points:
             st.markdown("<div style='height: 0.5rem'></div>", unsafe_allow_html=True)
             btn_col1, btn_col2 = st.columns(2, gap="medium")
             if observations:
@@ -447,13 +453,13 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
                     key=f"{key_prefix}_open_history_modal",
                 ):
                     _history_data_dialog(observations, is_3_variable=is_3_variable)
-            if test_points:
+            if analysis_points:
                 if btn_col2.button(
-                    f"📊 Lihat Perbandingan Asli vs Prediksi ({len(test_points)} data)",
+                    f"📊 Lihat Aktual vs Estimasi ({len(analysis_points)} data)",
                     width="stretch",
                     key=f"{key_prefix}_open_compare_modal",
                 ):
-                    _comparison_data_dialog(test_points)
+                    _comparison_data_dialog(analysis_points)
 
 
 def render(user: dict) -> None:
@@ -462,8 +468,8 @@ def render(user: dict) -> None:
     st.markdown('<span class="ssc-eyebrow">Analisis Statistik</span>', unsafe_allow_html=True)
     st.title("Analisis Regresi Linear Berganda")
     st.caption(
-        "Pilih metode Regresi 2 Variabel (Produksi & Transaksi) atau Regresi 3 Variabel "
-        "(Produksi, Nilai Penjualan, & Transaksi) untuk menghitung rumus prediksi penjualan."
+        "Pilih hitungan variabel, periode, dan produk yang dianalisis. Semua data menjadi sumber filter. Satu kumpulan data terpilih digunakan "
+        "untuk menghitung koefisien serta metrik; tidak ada pembagian data latih dan uji."
     )
 
     try:
@@ -481,80 +487,143 @@ def render(user: dict) -> None:
     if role == "admin" and mode_tabs is not None:
         require_permission(role, "run_regression")
         with mode_tabs[0]:
+            try:
+                all_rows = sales.list_sales(role)
+            except Exception:
+                st.error("Data penjualan tidak dapat dimuat. Periksa koneksi database.")
+                return
             with st.container(border=True):
-                st.markdown('<div class="ssc-section-label">Pengaturan Metode Analisis</div>', unsafe_allow_html=True)
-                c1, c2 = st.columns([2.4, 1], vertical_alignment="bottom", gap="small")
-                model_choice = c1.selectbox(
-                    "Pilih Metode Regresi",
-                    ["", "2_variable", "3_variable"],
-                    format_func={
-                        "": "— Pilih Hitungan Variabel —",
-                        "2_variable": "Regresi 2 Variabel (Produksi & Transaksi)",
-                        "3_variable": "Regresi 3 Variabel (Produksi, Nilai Penjualan, & Transaksi)",
-                    }.get,
+                st.markdown('<div class="ssc-section-label">Pilih Model dan Data Analisis</div>', unsafe_allow_html=True)
+                analysis_name = st.text_input(
+                    "Nama Analisis (untuk snapshot)",
+                    max_chars=120,
+                    placeholder="Masukkan nama analisis",
+                    help="Nama ini akan tampil pada riwayat, pilihan model prediksi, dan laporan.",
+                    key="regression_analysis_name",
+                )
+                model_choice = st.selectbox(
+                    "Hitungan variabel",
+                    [regression.MODEL_2_VARIABLE, regression.MODEL_3_VARIABLE],
+                    index=0,
+                    format_func=lambda value: (
+                        "2 variabel: X1 Produksi, X2 Transaksi → Y Terjual"
+                        if value == regression.MODEL_2_VARIABLE else
+                        "3 variabel: X1 Produksi, X2 Nilai Penjualan, X3 Transaksi → Y Terjual"
+                    ),
                     key="regression_model_type",
                 )
-                save_clicked = c2.button(
-                    "💾 Simpan Hasil",
+                if model_choice == regression.MODEL_3_VARIABLE:
+                    st.info("X2 menggunakan nilai penjualan total dalam juta Rupiah; X3 menggunakan jumlah transaksi.")
+                    st.markdown(
+                        "**Variabel yang digunakan (3 variabel)**  \n"
+                        "X1 = Jumlah Produksi (unit) · X2 = Nilai Penjualan total (juta Rupiah) · "
+                        "X3 = Jumlah Transaksi · Y = Jumlah Produk Terjual (unit)"
+                    )
+                else:
+                    st.markdown(
+                        "**Variabel yang digunakan (2 variabel)**  \n"
+                        "X1 = Jumlah Produksi (unit) · X2 = Jumlah Transaksi · "
+                        "Y = Jumlah Produk Terjual (unit)"
+                    )
+                period_start, period_end, product_ids, selected_rows = _analysis_selection(all_rows)
+                if period_start > period_end:
+                    st.warning("Periode mulai harus sama atau lebih awal dari periode akhir.")
+                calculate_clicked = st.button(
+                    "📊 Hitung Analisis",
                     type="primary",
                     width="stretch",
-                    disabled=not bool(model_choice),
-                    key="run_regression",
+                    disabled=not bool(selected_rows) or period_start > period_end,
+                    key="calculate_regression",
                 )
 
-            if save_clicked and model_choice:
-                with st.spinner("Menyimpan hasil analisis ke database..."):
+            selection_signature = (
+                model_choice, period_start, period_end, tuple(sorted(product_ids)),
+            )
+            stored_signature = st.session_state.get("regression_live_signature")
+            if stored_signature is not None and stored_signature != selection_signature:
+                st.session_state.pop("regression_live_result", None)
+                st.session_state.pop("regression_live_signature", None)
+                st.session_state.pop("regression_live_saved_signature", None)
+                stored_signature = None
+            live_result = (
+                st.session_state.get("regression_live_result")
+                if stored_signature == selection_signature else None
+            )
+
+            if calculate_clicked and selected_rows:
+                st.session_state.pop("regression_live_result", None)
+                st.session_state.pop("regression_live_signature", None)
+                st.session_state.pop("regression_live_saved_signature", None)
+                live_result = None
+                with st.spinner("Menghitung regresi dari data terpilih..."):
                     try:
-                        saved = regression.run_and_save(
+                        live_result = regression.compute_current_analysis(
                             role,
-                            int(user["id"]),
                             model_choice,
-                            train_ratio=1.0,
+                            period_start=period_start,
+                            period_end=period_end,
+                            product_ids=product_ids,
                         )
-                        st.session_state["selected_regression_id"] = saved["id"]
-                        st.session_state["regression_snapshot"] = saved["id"]
-                        st.session_state["regression_flash_success"] = (
-                            f"Hasil analisis #{saved['id']} berhasil disimpan dan siap digunakan di menu Prediksi Penjualan."
-                        )
-                        st.rerun()
+                        st.session_state["regression_live_result"] = live_result
+                        st.session_state["regression_live_signature"] = selection_signature
+                        st.session_state.pop("regression_live_saved_signature", None)
                     except regression.RegressionDataError as exc:
                         st.error(f"Analisis dibatalkan karena data belum valid:\n\n{exc}")
                     except Exception:
-                        st.error("Analisis gagal disimpan. Pastikan database terhubung dan data penjualan sudah lengkap.")
+                        st.error("Perhitungan analisis gagal. Pastikan database terhubung dan data terpilih valid.")
 
             flash_msg = st.session_state.pop("regression_flash_success", None)
             if flash_msg:
                 st.success(flash_msg)
 
-            if not model_choice:
-                st.info("Silakan pilih hitungan variabel (Regresi 2 Variabel atau Regresi 3 Variabel) pada dropdown di atas untuk melihat hasil perhitungan.")
+            if not selected_rows:
+                st.info("Tidak ada observasi pada filter tersebut. Pilih rentang periode atau produk lain.")
                 live_result = None
-            else:
-                try:
-                    live_result = regression.compute_current_analysis(
-                        role,
-                        model_choice,
-                        train_ratio=1.0,
-                    )
-                except regression.RegressionDataError as exc:
-                    st.warning(f"Data belum memenuhi syarat untuk metode ini:\n\n{exc}")
-                    live_result = None
-                except Exception:
-                    st.error("Perhitungan dinamis gagal dijalankan. Pastikan database terhubung.")
-                    live_result = None
 
             if live_result:
+                already_saved = st.session_state.get("regression_live_saved_signature") == selection_signature
+                if not analysis_name.strip() and not already_saved:
+                    st.info("Isi Nama Analisis sebelum menyimpan snapshot.")
+                save_clicked = st.button(
+                    f"✅ Hasil ‘{analysis_name.strip()}’ tersimpan"
+                    if already_saved else "💾 Simpan Hasil",
+                    type="secondary",
+                    width="stretch",
+                    disabled=already_saved or not analysis_name.strip(),
+                    key="save_regression_snapshot",
+                )
+                if save_clicked:
+                    try:
+                        saved = regression.save_analysis_result(
+                            role, int(user["id"]), live_result,
+                            analysis_name=analysis_name,
+                        )
+                        st.session_state["regression_live_result"] = saved
+                        st.session_state["selected_regression_id"] = saved["id"]
+                        st.session_state["regression_snapshot"] = saved["id"]
+                        st.session_state["regression_live_saved_signature"] = selection_signature
+                        st.session_state["regression_live_saved_id"] = saved["id"]
+                        st.session_state["regression_flash_success"] = (
+                            f"Analisis ‘{saved.get('model_name') or analysis_name.strip()}’ tersimpan "
+                            "dan siap digunakan di menu Prediksi Penjualan."
+                        )
+                        st.rerun()
+                    except Exception:
+                        st.error("Snapshot gagal disimpan. Pastikan database terhubung dan hasil analisis masih valid.")
                 _render_result(live_result, key_prefix="live")
+            elif selected_rows and not calculate_clicked:
+                st.info("Data belum dihitung. Tinjau pilihan data, lalu klik **Hitung Analisis** untuk melihat hasil.")
 
         with mode_tabs[1]:
             if not history:
-                st.info("Belum ada hasil analisis tersimpan. Klik **Simpan Hasil** pada tab Hitung Dinamis.")
+                st.info("Belum ada hasil analisis tersimpan. Hitung analisis, isi namanya, lalu simpan snapshot.")
             else:
                 saved_id = st.session_state.get("selected_regression_id")
                 default_index = next((index for index, row in enumerate(history) if row["id"] == saved_id), 0)
                 labels = {
                     row["id"]: (
-                        f"#{row['id']} · {'3 Variabel' if (row.get('model_type') or '2_variable') == '3_variable' else '2 Variabel'} · "
+                        f"{row.get('model_name') or 'Analisis'} · "
+                        f"{'3 Variabel' if (row.get('model_type') or '2_variable') == '3_variable' else '2 Variabel'} · "
                         f"{row['waktu_analisis']} · {row['jumlah_observasi']} data"
                     )
                     for row in history
@@ -595,3 +664,47 @@ def render(user: dict) -> None:
         return
     if result:
         _render_result(result)
+
+
+def _analysis_selection(all_rows: list[dict]) -> tuple[tuple[int, int], tuple[int, int], list[int], list[dict]]:
+    """Tampilkan filter, lalu kembalikan observasi yang akan masuk ke satu analisis."""
+    periods = sorted({(int(row["tahun"]), int(row["bulan"])) for row in all_rows})
+    col_start, col_end = st.columns(2)
+    if not periods:
+        col_start.info("Belum ada periode data")
+        col_end.info("Belum ada periode data")
+        start_period = end_period = (2000, 1)
+    else:
+        formatter = lambda p: _period_label(p[0], p[1])
+        start_period = col_start.selectbox("Periode mulai", periods, index=0, format_func=formatter, key="reg_period_start")
+        end_period = col_end.selectbox("Periode akhir", periods, index=len(periods) - 1, format_func=formatter, key="reg_period_end")
+    selected_period_rows = all_rows
+    scoped_periods = [
+        (int(row["tahun"]), int(row["bulan"])) for row in selected_period_rows
+        if start_period <= (int(row["tahun"]), int(row["bulan"])) <= end_period
+    ]
+    eligible = [row for row in selected_period_rows if start_period <= (int(row["tahun"]), int(row["bulan"])) <= end_period]
+    products = sorted({(int(row["produk_id"]), row["nama_produk"]) for row in eligible}, key=lambda item: item[1].casefold())
+    product_labels = {product_id: name for product_id, name in products}
+    selected_products = st.multiselect(
+        "Produk yang dianalisis (kosong berarti semua produk pada filter)",
+        [product_id for product_id, _ in products],
+        default=[product_id for product_id, _ in products],
+        format_func=product_labels.get,
+        key="reg_product_ids",
+    )
+    if selected_products:
+        eligible = [row for row in eligible if int(row["produk_id"]) in set(selected_products)]
+    st.caption(f"Semua data · {len(eligible)} observasi terpilih · {len(set(scoped_periods))} periode · {len(selected_products) if selected_products else len(products)} produk")
+    if eligible:
+        preview = [{
+            "Periode": _period_label(row["tahun"], row["bulan"]),
+            "Produk": row["nama_produk"],
+            "X1 Produksi": row["jumlah_produksi"],
+            "X2 Transaksi": row["jumlah_transaksi"],
+            "Y Terjual": row["jumlah_terjual"],
+        } for row in eligible]
+        with st.expander("Tinjau baris data yang akan dianalisis", expanded=False):
+            st.dataframe(preview, hide_index=True, width="stretch")
+    selected_ids = list(selected_products) if selected_products else [product_id for product_id, _ in products]
+    return start_period, end_period, selected_ids, eligible
