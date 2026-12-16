@@ -16,10 +16,17 @@ MONTHS = [
 ]
 
 
-def _number(value, digits: int = 3) -> str:
+def _number(value, digits: int | None = None) -> str:
     if value is None:
         return "—"
-    return f"{float(value):,.{digits}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    if digits is not None:
+        formatted = f"{float(value):,.{digits}f}"
+    else:
+        formatted = repr(float(value))
+        if "e" not in formatted.lower():
+            whole, dot, fraction = formatted.partition(".")
+            formatted = f"{int(whole):,}{dot}{fraction}"
+    return formatted.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
 def _period_label(year: int, month: int) -> str:
@@ -203,21 +210,21 @@ def _interpretation(result: dict) -> list[str]:
     sign2 = "menambah" if b2 >= 0 else "mengurangi"
     sentences = [
         f"Setiap kenaikan produksi 1 unit cenderung {sign1} perkiraan penjualan sebesar "
-        f"{_number(abs(b1), 4)} unit (dengan faktor lain tetap).",
+        f"{_number(abs(b1))} unit (dengan faktor lain tetap).",
     ]
     if (result.get("model_type") or "2_variable") == "3_variable":
         b3 = float(result["koefisien_b3"])
         sign3 = "menambah" if b3 >= 0 else "mengurangi"
         sentences.extend([
             f"Setiap kenaikan nilai penjualan Rp1 juta cenderung {sign2} perkiraan penjualan sebesar "
-            f"{_number(abs(b2), 4)} unit (dengan faktor lain tetap).",
+            f"{_number(abs(b2))} unit (dengan faktor lain tetap).",
             f"Setiap kenaikan 1 transaksi cenderung {sign3} perkiraan penjualan sebesar "
-            f"{_number(abs(b3), 4)} unit (dengan faktor lain tetap).",
+            f"{_number(abs(b3))} unit (dengan faktor lain tetap).",
         ])
     else:
         sentences.append(
             f"Setiap kenaikan 1 transaksi cenderung {sign2} perkiraan penjualan sebesar "
-            f"{_number(abs(b2), 4)} unit (dengan faktor lain tetap)."
+            f"{_number(abs(b2))} unit (dengan faktor lain tetap)."
         )
     r2_val = result.get("r2_train") if result.get("r2_train") is not None else result.get("r2")
     test_start = result.get("train_mulai")
@@ -235,7 +242,7 @@ def _interpretation(result: dict) -> list[str]:
         )
     elif r2_val is not None:
         sentences.append(
-            f"Tingkat kecocokan model (R²) sebesar {_number(float(r2_val) * 100, 2)}% "
+            f"Tingkat kecocokan model (R²) sebesar {_number(float(r2_val) * 100)}% "
             f"menunjukkan proporsi variasi penjualan pada data yang sama dengan data pembentukan model ({period_text}); "
             "ini bukan ukuran performa pada data baru."
         )
@@ -394,14 +401,14 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
             accuracy_label = "Baik"
         else:
             accuracy_label = "Cukup"
-        metric_cols[0].metric("R² pada data terpilih" if is_one_dataset else "R² data latih", f"{_number(float(r2_val) * 100, 2)}%" if r2_val is not None else "—")
-        metric_cols[1].metric("Adjusted R²", _number(result.get("adjusted_r2"), 4))
-        metric_cols[2].metric("MAE pada data terpilih" if is_one_dataset else "MAE data uji", f"{_number(result.get('mae'), 2)} unit")
-        metric_cols[3].metric("RMSE pada data terpilih" if is_one_dataset else "RMSE data uji", f"{_number(result.get('rmse'), 2)} unit")
+        metric_cols[0].metric("R² pada data terpilih" if is_one_dataset else "R² data latih", f"{_number(float(r2_val) * 100)}%" if r2_val is not None else "—")
+        metric_cols[1].metric("Adjusted R²", _number(result.get("adjusted_r2")))
+        metric_cols[2].metric("MAE pada data terpilih" if is_one_dataset else "MAE data uji", f"{_number(result.get('mae'))} unit")
+        metric_cols[3].metric("RMSE pada data terpilih" if is_one_dataset else "RMSE data uji", f"{_number(result.get('rmse'))} unit")
         st.markdown("<div style='height: 0.5rem'></div>", unsafe_allow_html=True)
         metric_cols = st.columns(4, gap="medium")
-        metric_cols[0].metric("MSE", f"{_number(result.get('mse'), 2)} unit²")
-        metric_cols[1].metric("MAPE (Persentase Galat)", f"{_number(mape_val, 2)}%" if mape_val is not None else "Tidak valid")
+        metric_cols[0].metric("MSE", f"{_number(result.get('mse'))} unit²")
+        metric_cols[1].metric("MAPE (Persentase Galat)", f"{_number(mape_val)}%" if mape_val is not None else "Tidak valid")
         metric_cols[2].metric("Jumlah Data Diolah", result.get("jumlah_observasi", 0))
         metric_cols[3].metric("Kategori MAPE", accuracy_label)
 
@@ -426,12 +433,12 @@ def _render_result(result: dict, *, key_prefix: str = "reg") -> None:
             values = inference.get(term, {})
             coefficient_rows.append({
                 "Parameter": term,
-                "Koefisien": _number(values.get("koefisien"), 6),
-                "Standard error": _number(values.get("standard_error"), 6),
-                "t": _number(values.get("t"), 4),
-                "p-value": f"{float(values['p_value']):.4g}" if values.get("p_value") is not None else "—",
-                "CI 95% bawah": _number(values.get("ci_95_bawah"), 6),
-                "CI 95% atas": _number(values.get("ci_95_atas"), 6),
+                "Koefisien": _number(values.get("koefisien")),
+                "Standard error": _number(values.get("standard_error")),
+                "t": _number(values.get("t")),
+                "p-value": _number(values.get("p_value")),
+                "CI 95% bawah": _number(values.get("ci_95_bawah")),
+                "CI 95% atas": _number(values.get("ci_95_atas")),
             })
         st.dataframe(coefficient_rows, hide_index=True, width="stretch")
         st.caption(
