@@ -22,6 +22,28 @@ def _selected_snapshot_label(row: dict) -> str:
 
 
 def _preview(bundle: dict) -> None:
+    if bundle.get("report_type") == "predictions_only":
+        st.subheader("Laporan Prediksi Penjualan")
+        st.caption("Data berikut adalah hasil prediksi, bukan penjualan aktual.")
+        if not bundle["predictions"]:
+            st.info("Belum ada riwayat prediksi pada periode dan produk yang dipilih.")
+            return
+        st.dataframe([{
+            "Tanggal Prediksi": row["prediksi_pada"],
+            "Periode Target": f"{MONTHS[int(row['bulan']) - 1]} {row['tahun']}",
+            "Produk": row["nama_produk"],
+            "X1 Produksi": row["jumlah_produksi"],
+            "X3 Transaksi" if (row.get("model_type") or "2_variable") == "3_variable" else "X2 Transaksi": row["jumlah_transaksi"],
+            **({"X2 Nilai Penjualan (juta Rp)": row.get("nilai_penjualan")}
+               if (row.get("model_type") or "2_variable") == "3_variable" else {}),
+            "Estimasi Y (desimal)": row["prediksi_kontinu"],
+            "Perkiraan (unit)": row["prediksi_pembulatan"],
+            "Model": row.get("model_name") or f"#{row['model_id']}",
+            "Persamaan": row["persamaan_regresi"],
+            "Status": "PREDIKSI — BUKAN AKTUAL",
+        } for row in bundle["predictions"]], hide_index=True, width="stretch")
+        return
+
     tabs = st.tabs(["Data Produk", "Penjualan Aktual", "Analisis Regresi", "Prediksi Penjualan"])
     with tabs[0]:
         st.caption(f"{len(bundle['products'])} produk; daftar mencakup status aktif dan nonaktif.")
@@ -135,8 +157,10 @@ def render(user: dict) -> None:
     role = user["role"]
     require_permission(role, "view_reports")
     st.markdown('<span class="ssc-eyebrow">Pusat Laporan</span>', unsafe_allow_html=True)
-    st.title("Laporan")
+    st.title("Laporan Prediksi Penjualan" if role == "owner" else "Laporan")
     st.caption(
+        "Lihat dan unduh laporan prediksi penjualan. Hasil prediksi tidak dicampur dengan data aktual."
+        if role == "owner" else
         "Lihat ringkasan data dan unduh laporan dalam format PDF atau Excel. "
         "Data penjualan asli, hasil analisis regresi, dan prediksi ditampilkan secara terpisah."
     )
@@ -165,17 +189,20 @@ def render(user: dict) -> None:
         product_choices = {0: "Semua produk", **{int(row["id"]): f"{row['nama_produk']} ({row['kode_produk']})" for row in products}}
         product_id = row1_c.selectbox("Produk", list(product_choices), format_func=lambda value: product_choices[value], key="report_product_filter")
 
-        snapshots = options["regression_snapshots"]
-        if snapshots:
-            selected_snapshot = st.selectbox(
-                "Hasil analisis regresi", [int(row["id"]) for row in snapshots],
-                format_func=lambda value: _selected_snapshot_label(next(row for row in snapshots if int(row["id"]) == value)),
-                key="report_snapshot_filter",
-            )
+        selected_snapshot = None
+        if role == "admin":
+            snapshots = options["regression_snapshots"]
+            if snapshots:
+                selected_snapshot = st.selectbox(
+                    "Hasil analisis regresi", [int(row["id"]) for row in snapshots],
+                    format_func=lambda value: _selected_snapshot_label(next(row for row in snapshots if int(row["id"]) == value)),
+                    key="report_snapshot_filter",
+                )
+            else:
+                st.caption("Belum ada hasil analisis regresi tersimpan.")
+            st.caption("Data penjualan dicatat per bulan; seluruh data pada rentang bulan yang dipilih akan ikut ditampilkan.")
         else:
-            selected_snapshot = None
-            st.caption("Belum ada hasil analisis regresi tersimpan.")
-        st.caption("Data penjualan dicatat per bulan; seluruh data pada rentang bulan yang dipilih akan ikut ditampilkan.")
+            st.caption("Sesuai hak akses Pimpinan/Pemilik, laporan yang tersedia hanya laporan prediksi penjualan.")
 
     try:
         bundle = reports.build_report(

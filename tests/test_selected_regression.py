@@ -91,10 +91,13 @@ class SelectedRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "maksimal 120"):
             regression.save_analysis_result("admin", 1, {}, analysis_name="A" * 121)
 
-    def test_owner_has_read_access_but_not_write_access(self):
-        for action in ("view_dashboard", "view_products", "view_sales", "view_regression", "view_predictions", "view_reports"):
+    def test_owner_access_matches_thesis(self):
+        for action in ("view_dashboard", "view_reports", "download_reports"):
             require_permission("owner", action)
-        for action in ("create_product", "update_sale", "run_regression", "create_prediction", "delete_prediction"):
+        for action in (
+            "view_products", "view_sales", "view_regression", "view_predictions",
+            "create_product", "update_sale", "run_regression", "create_prediction", "delete_prediction",
+        ):
             with self.assertRaises(AuthorizationError):
                 require_permission("owner", action)
 

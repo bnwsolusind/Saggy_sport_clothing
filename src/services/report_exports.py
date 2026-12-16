@@ -77,6 +77,29 @@ def build_excel(bundle: dict) -> bytes:
     workbook = Workbook()
     workbook.remove(workbook.active)
 
+    if bundle.get("report_type") == "predictions_only":
+        prediction_rows = [[
+            row["prediksi_pada"], row["tahun"], row["bulan"], row["kode_produk"], row["nama_produk"],
+            row["jumlah_produksi"], row.get("nilai_penjualan"), row["jumlah_transaksi"],
+            row["prediksi_kontinu"], row["prediksi_pembulatan"], row.get("model_name"),
+            row["model_id"], row["model_version"], row["waktu_analisis"], row["persamaan_regresi"],
+            row["predicted_by"], "PREDIKSI - BUKAN PENJUALAN AKTUAL",
+        ] for row in bundle["predictions"]]
+        sheet = _excel_sheet(
+            workbook, "Prediksi Penjualan",
+            ["Tanggal Prediksi", "Tahun", "Bulan", "Kode Produk", "Nama Produk", "X1 Produksi (unit)",
+             "X2 Nilai Penjualan (juta Rp, model 3 variabel)",
+             "Jumlah Transaksi (X2 model 2 / X3 model 3)", "Estimasi Y (desimal)",
+             "Perkiraan Y (unit)", "Nama Analisis", "ID Snapshot Model", "Versi Model",
+             "Tanggal Analisis Model", "Persamaan Regresi", "Dibuat Oleh", "Status"],
+            prediction_rows,
+        )
+        for row_idx in range(2, sheet.max_row + 1):
+            sheet.cell(row_idx, 9).number_format = "0.00000000000000000000"
+        output = BytesIO()
+        workbook.save(output)
+        return output.getvalue()
+
     product_rows = [[
         row["kode_produk"], row["nama_produk"], row.get("deskripsi"),
         "Aktif" if row["is_active"] else "Nonaktif", row.get("created_at"),
@@ -248,6 +271,9 @@ def _actual_prediction_chart(snapshot: dict, width: float = 470, height: float =
 
 
 def build_pdf(bundle: dict) -> bytes:
+    if bundle.get("report_type") == "predictions_only":
+        return _build_predictions_pdf(bundle)
+
     output = BytesIO()
     page_size = landscape(A4)
     doc = SimpleDocTemplate(output, pagesize=page_size, leftMargin=14 * mm, rightMargin=14 * mm,
@@ -383,6 +409,82 @@ def build_pdf(bundle: dict) -> bytes:
         canvas.setFont("Helvetica", 7.5)
         canvas.drawString(14 * mm, 8 * mm, "Laporan baca-saja · Data aktual, snapshot, dan prediksi disajikan terpisah")
         canvas.drawRightString(width - 14 * mm, 8 * mm, f"Halaman {doc_obj.page}")
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=decorate, onLaterPages=decorate)
+    return output.getvalue()
+
+
+def _build_predictions_pdf(bundle: dict) -> bytes:
+    output = BytesIO()
+    page_size = landscape(A4)
+    doc = SimpleDocTemplate(
+        output, pagesize=page_size, leftMargin=12 * mm, rightMargin=12 * mm,
+        topMargin=22 * mm, bottomMargin=19 * mm, title="Laporan Prediksi Saggy Sport Clothing",
+        author="Saggy Sport Clothing",
+    )
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(
+        "PredictionReportTitle", parent=styles["Title"], textColor=colors.HexColor(f"#{NAVY}"),
+        fontSize=19, leading=23, alignment=TA_LEFT, spaceAfter=6,
+    ))
+    styles.add(ParagraphStyle(
+        "PredictionReportSmall", parent=styles["BodyText"], fontSize=8, leading=11,
+        textColor=colors.HexColor(f"#{GRAY}"),
+    ))
+    story = [
+        Paragraph("Laporan Prediksi Penjualan", styles["PredictionReportTitle"]),
+        Paragraph("Toko Sablon Saggy Sport Clothing", styles["Heading3"]),
+        Paragraph(
+            f"Dicetak: {bundle['printed_at']:%d/%m/%Y %H:%M} · Periode: {escape(bundle['period_label'])}",
+            styles["PredictionReportSmall"],
+        ),
+    ]
+    if bundle.get("selected_product"):
+        story.append(Paragraph(
+            f"Produk: {escape(bundle['selected_product']['nama_produk'])}", styles["PredictionReportSmall"],
+        ))
+    story.extend([
+        Spacer(1, 5 * mm),
+        Paragraph("Seluruh baris di bawah adalah prediksi, bukan penjualan aktual.", styles["PredictionReportSmall"]),
+    ])
+    table = [["Tanggal", "Periode", "Produk", "Input Model", "Estimasi Y", "Unit", "Model", "Persamaan"]]
+    for row in bundle["predictions"]:
+        is_3_variable = (row.get("model_type") or "2_variable") == "3_variable"
+        if is_3_variable:
+            input_label = (
+                f"X1={_number(row['jumlah_produksi'], 0)}; "
+                f"X2={_number(row.get('nilai_penjualan'), 4)} jt; "
+                f"X3={_number(row['jumlah_transaksi'], 0)}"
+            )
+        else:
+            input_label = (
+                f"X1={_number(row['jumlah_produksi'], 0)}; "
+                f"X2={_number(row['jumlah_transaksi'], 0)}"
+            )
+        table.append([
+            row["prediksi_pada"], _period(row["tahun"], row["bulan"]), row["nama_produk"],
+            input_label, _number(row["prediksi_kontinu"], 10), _number(row["prediksi_pembulatan"], 0),
+            row.get("model_name") or f"#{row['model_id']}", row["persamaan_regresi"],
+        ])
+    if len(table) == 1:
+        table.append(["-", "-", "Belum ada riwayat prediksi", "-", "-", "-", "-", "-"])
+    story.append(_pdf_table(table, [50, 55, 95, 90, 70, 38, 90, 180], font_size=5.8))
+
+    def decorate(canvas, doc_obj):
+        canvas.saveState()
+        width, height = page_size
+        canvas.setFillColor(colors.HexColor(f"#{NAVY}"))
+        canvas.rect(0, height - 15 * mm, width, 15 * mm, fill=1, stroke=0)
+        canvas.setFillColor(colors.white)
+        canvas.setFont("Helvetica-Bold", 9)
+        canvas.drawString(12 * mm, height - 9.5 * mm, "SAGGY SPORT CLOTHING · LAPORAN PREDIKSI")
+        canvas.setStrokeColor(colors.HexColor("#CFD8E3"))
+        canvas.line(12 * mm, 13 * mm, width - 12 * mm, 13 * mm)
+        canvas.setFillColor(colors.HexColor(f"#{GRAY}"))
+        canvas.setFont("Helvetica", 7.5)
+        canvas.drawString(12 * mm, 8 * mm, "Laporan baca-saja · Prediksi bukan penjualan aktual")
+        canvas.drawRightString(width - 12 * mm, 8 * mm, f"Halaman {doc_obj.page}")
         canvas.restoreState()
 
     doc.build(story, onFirstPage=decorate, onLaterPages=decorate)

@@ -651,7 +651,7 @@ def render_sidebar_header(user: dict) -> None:
     """Brand header dan kartu profil pengguna di sidebar."""
     username = escape(str(user.get("username", "")))
     role = str(user.get("role", "")).lower()
-    role_label = escape(role.capitalize())
+    role_label = "Pimpinan/Pemilik (Owner)" if role == "owner" else escape(role.capitalize())
     role_class = "ssc-role-admin" if role == "admin" else "ssc-role-owner"
     st.image(str(LOGO_PATH), width=205)
     st.markdown(

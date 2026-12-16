@@ -8,7 +8,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from src.permissions import require_permission
-from src.services import dashboard, predictions
+from src.services import dashboard
 
 MONTHS = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -199,7 +199,7 @@ def render(user: dict) -> None:
     with st.container(border=True):
         st.subheader("Data Penjualan Aktual vs Prediksi")
         try:
-            prediction_count: int | str = len(predictions.list_predictions(role))
+            prediction_count: int | str = dashboard.dashboard_prediction_count(role)
         except Exception:
             prediction_count = "—"
             st.error("Jumlah prediksi tidak dapat dimuat.")

@@ -93,7 +93,7 @@ Buka browser dan akses **http://localhost:8501**.
 
 ### Hak Akses Peran
 - **Admin:** Memiliki akses penuh ke seluruh menu (**Dashboard**, **Data Produk**, **Data Penjualan**, **Analisis Regresi**, **Prediksi Penjualan**, dan **Laporan**).
-- **Owner:** Memiliki akses baca-saja ke **Dashboard**, **Data Produk**, **Data Penjualan**, **Analisis Regresi** tersimpan, **Prediksi Penjualan** tersimpan, dan **Laporan**.
+- **Owner/Pimpinan:** Dapat membuka **Dashboard/Beranda** dan melihat serta mengunduh **Laporan Prediksi Penjualan**. Owner tidak dapat membuka menu pengelolaan produk/penjualan, menjalankan analisis, atau membuat prediksi.
 
 ### Panduan Tiap Menu
 

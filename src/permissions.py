@@ -33,13 +33,14 @@ READ_ACTIONS = frozenset(
         "download_reports",
     }
 )
+OWNER_READ_ACTIONS = frozenset({"view_dashboard", "view_reports", "download_reports"})
 
 
 def is_allowed(role: str | None, action: str) -> bool:
-    if action in READ_ACTIONS:
-        return role in {"admin", "owner"}
-    if action in ADMIN_ONLY:
-        return role == "admin"
+    if role == "admin":
+        return action in READ_ACTIONS or action in ADMIN_ONLY
+    if role == "owner":
+        return action in OWNER_READ_ACTIONS
     return False
 
 

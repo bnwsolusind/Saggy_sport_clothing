@@ -66,10 +66,11 @@ def main() -> None:
         "Prediksi Penjualan": "🎯  Prediksi Penjualan",
         "Laporan": "📄  Laporan",
     }
-    menu_options = [
+    admin_menu_options = [
         "Dashboard", "Data Produk", "Data Penjualan",
         "Analisis Regresi", "Prediksi Penjualan", "Laporan",
     ]
+    menu_options = admin_menu_options if role == "admin" else ["Dashboard", "Laporan"]
     if st.session_state.get("main_menu") not in menu_options:
         st.session_state["main_menu"] = "Dashboard"
 

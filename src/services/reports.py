@@ -90,6 +90,50 @@ def build_report(
     if data_scope is not None and data_scope not in {"research", "operasional"}:
         raise ValueError("Filter ruang lingkup tidak valid.")
 
+    if role == "owner":
+        predictions = repository.list_predictions(
+            start_period=start_period, end_period=end_period, product_id=product_id,
+        )
+        products_by_id = {
+            int(row["produk_id"]): {
+                "id": int(row["produk_id"]),
+                "kode_produk": row["kode_produk"],
+                "nama_produk": row["nama_produk"],
+            }
+            for row in predictions
+        }
+        products = sorted(products_by_id.values(), key=lambda row: row["nama_produk"].casefold())
+        selected_product = products_by_id.get(product_id) if product_id is not None else None
+        if start_date and end_date:
+            period_label = f"{MONTHS[start_date.month - 1]} {start_date.year} - {MONTHS[end_date.month - 1]} {end_date.year} (prediksi)"
+        elif start_date:
+            period_label = f"Mulai {MONTHS[start_date.month - 1]} {start_date.year} (prediksi)"
+        elif end_date:
+            period_label = f"Sampai {MONTHS[end_date.month - 1]} {end_date.year} (prediksi)"
+        else:
+            period_label = "Seluruh periode prediksi tersedia"
+        return {
+            "report_type": "predictions_only",
+            "printed_at": datetime.now(),
+            "start_date": start_date,
+            "end_date": end_date,
+            "period_label": period_label,
+            "selected_product": selected_product,
+            "products": products,
+            "actual_sales": [],
+            "actual_totals": {measure: 0 for measure in MEASURES},
+            "actual_missing": {measure: 0 for measure in MEASURES},
+            "monthly_summary": [],
+            "product_summary": [],
+            "scope_summary": [],
+            "scope_totals": {},
+            "prediction_count": len(predictions),
+            "regression_snapshots": [],
+            "regression_snapshot": None,
+            "regression_interpretation": [],
+            "predictions": predictions,
+        }
+
     products = repository.list_products()
     actual_rows = repository.list_actual_sales(
         start_period=start_period, end_period=end_period, product_id=product_id, data_scope=data_scope,
@@ -162,11 +206,17 @@ def month_name(month: int) -> str:
 
 def export_pdf(role: str, bundle: dict) -> bytes:
     require_permission(role, "download_reports")
+    if role == "owner" and bundle.get("report_type") != "predictions_only":
+        from src.permissions import AuthorizationError
+        raise AuthorizationError("Owner hanya dapat mengekspor laporan prediksi penjualan.")
     from src.services.report_exports import build_pdf
     return build_pdf(bundle)
 
 
 def export_excel(role: str, bundle: dict) -> bytes:
     require_permission(role, "download_reports")
+    if role == "owner" and bundle.get("report_type") != "predictions_only":
+        from src.permissions import AuthorizationError
+        raise AuthorizationError("Owner hanya dapat mengekspor laporan prediksi penjualan.")
     from src.services.report_exports import build_excel
     return build_excel(bundle)

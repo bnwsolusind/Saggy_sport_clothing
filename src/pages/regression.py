@@ -1,4 +1,4 @@
-"""Halaman hasil regresi: eksekusi Admin, baca hasil tersimpan untuk Owner."""
+"""Halaman analisis regresi khusus Admin."""
 
 from datetime import date
 from html import escape

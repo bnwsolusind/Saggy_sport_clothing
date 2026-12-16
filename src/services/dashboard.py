@@ -4,8 +4,9 @@ from collections import defaultdict
 from typing import Any
 
 from src.permissions import require_permission
+from src.repositories import products as products_repository
+from src.repositories import predictions as predictions_repository
 from src.repositories import sales as sales_repository
-from src.services import products as product_service
 
 
 def _month_key(row: dict[str, Any]) -> tuple[int, int]:
@@ -125,11 +126,17 @@ def aggregate_observations(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def dashboard_filter_options(role: str) -> dict[str, list]:
     require_permission(role, "view_dashboard")
     rows = sales_repository.list_sales()
-    product_rows = product_service.list_products(role)
+    product_rows = products_repository.list_products()
     return {
         "years": sorted({int(row["tahun"]) for row in rows}, reverse=True),
         "products": product_rows,
     }
+
+
+def dashboard_prediction_count(role: str) -> int:
+    """Return prediction count visible on the dashboard without granting prediction-menu access."""
+    require_permission(role, "view_dashboard")
+    return len(predictions_repository.list_predictions())
 
 
 def build_dashboard(
