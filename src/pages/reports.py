@@ -1,6 +1,7 @@
 """Pratinjau dan ekspor PDF/Excel untuk laporan baca-saja."""
 
 from datetime import date
+from decimal import Decimal
 
 import streamlit as st
 
@@ -14,6 +15,12 @@ def _number(value, decimals: int = 0) -> str:
     if value is None:
         return "-"
     return report_exports._number(value, decimals)
+
+
+def _revenue_millions(value):
+    if value is None:
+        return None
+    return Decimal(str(value)) / Decimal("1000000")
 
 
 def _selected_snapshot_label(row: dict) -> str:
@@ -52,13 +59,24 @@ def _preview(bundle: dict) -> None:
             "Informasi": row.get("deskripsi") or "-", "Status": "Aktif" if row["is_active"] else "Nonaktif",
         } for row in bundle["products"]], hide_index=True, width="stretch")
     with tabs[1]:
+        is_3_variable = bundle.get("model_type") == "3_variable"
         total = bundle["actual_totals"]
         missing = bundle["actual_missing"]
-        col1, col2, col3, col4 = st.columns(4)
-        col1.metric("Total Produksi", _number(total["jumlah_produksi"]))
-        col2.metric("Total Transaksi", _number(total["jumlah_transaksi"]))
-        col3.metric("Total Terjual", _number(total["jumlah_terjual"]))
-        col4.metric("Jumlah Catatan", len(bundle["actual_sales"]))
+        metrics = st.columns(5 if is_3_variable else 4)
+        metrics[0].metric("Total X1 Produksi", _number(total["jumlah_produksi"]))
+        if is_3_variable:
+            metrics[1].metric("Total X2 Nilai Penjualan (juta Rp)", _number(_revenue_millions(total["nilai_penjualan"]), 6))
+            metrics[2].metric("Total X3 Transaksi", _number(total["jumlah_transaksi"]))
+            metrics[3].metric("Total Y Terjual", _number(total["jumlah_terjual"]))
+            metrics[4].metric("Jumlah Catatan", len(bundle["actual_sales"]))
+        else:
+            metrics[1].metric("Total X2 Transaksi", _number(total["jumlah_transaksi"]))
+            metrics[2].metric("Total Y Terjual", _number(total["jumlah_terjual"]))
+            metrics[3].metric("Jumlah Catatan", len(bundle["actual_sales"]))
+        if is_3_variable:
+            st.caption("Model 3 variabel: X1 = Produksi · X2 = Nilai Penjualan (juta Rupiah) · X3 = Transaksi · Y = Produk Terjual.")
+        else:
+            st.caption("Model 2 variabel: X1 = Produksi · X2 = Transaksi · Y = Produk Terjual.")
         if any(missing.values()):
             st.warning("Nilai kosong tercatat terpisah dari total: " + ", ".join(
                 f"{key}: {value}" for key, value in missing.items() if value
@@ -69,23 +87,34 @@ def _preview(bundle: dict) -> None:
         st.dataframe([{
             "Tahun": row["tahun"], "Bulan": MONTHS[int(row["bulan"]) - 1],
             "Kode": row["kode_produk"], "Nama Produk": row["nama_produk"],
-            "Jumlah Produksi": row["jumlah_produksi"],
-            "Jumlah Transaksi": row["jumlah_transaksi"],
-            "Jumlah Terjual": row["jumlah_terjual"],
+            "X1 Produksi": row["jumlah_produksi"],
+            **({
+                "X2 Nilai Penjualan (juta Rp)": _revenue_millions(row.get("nilai_penjualan")),
+                "X3 Transaksi": row["jumlah_transaksi"],
+            } if is_3_variable else {"X2 Transaksi": row["jumlah_transaksi"]}),
+            "Y Terjual": row["jumlah_terjual"],
         } for row in bundle["actual_sales"]], hide_index=True, width="stretch")
         st.metric("Data Prediksi (Terpisah)", bundle.get("prediction_count", len(bundle["predictions"])))
         st.caption("Hasil prediksi dicatat terpisah dan tidak digabungkan ke total penjualan asli.")
         st.markdown("**Rekapitulasi per bulan**")
         st.dataframe([{
             "Tahun": row["tahun"], "Bulan": MONTHS[int(row["bulan"]) - 1],
-            "Jumlah Catatan": row["jumlah_observasi"], "Total Produksi": row["jumlah_produksi"],
-            "Total Transaksi": row["jumlah_transaksi"], "Total Terjual": row["jumlah_terjual"],
+            "Jumlah Catatan": row["jumlah_observasi"], "Total X1 Produksi": row["jumlah_produksi"],
+            **({
+                "Total X2 Nilai Penjualan (juta Rp)": _revenue_millions(row["nilai_penjualan"]),
+                "Total X3 Transaksi": row["jumlah_transaksi"],
+            } if is_3_variable else {"Total X2 Transaksi": row["jumlah_transaksi"]}),
+            "Total Y Terjual": row["jumlah_terjual"],
         } for row in bundle["monthly_summary"]], hide_index=True, width="stretch")
         st.markdown("**Rekapitulasi per produk**")
         st.dataframe([{
             "Kode": row["kode_produk"], "Nama Produk": row["nama_produk"],
-            "Jumlah Catatan": row["jumlah_observasi"], "Total Produksi": row["jumlah_produksi"],
-            "Total Transaksi": row["jumlah_transaksi"], "Total Terjual": row["jumlah_terjual"],
+            "Jumlah Catatan": row["jumlah_observasi"], "Total X1 Produksi": row["jumlah_produksi"],
+            **({
+                "Total X2 Nilai Penjualan (juta Rp)": _revenue_millions(row["nilai_penjualan"]),
+                "Total X3 Transaksi": row["jumlah_transaksi"],
+            } if is_3_variable else {"Total X2 Transaksi": row["jumlah_transaksi"]}),
+            "Total Y Terjual": row["jumlah_terjual"],
         } for row in bundle["product_summary"]], hide_index=True, width="stretch")
     with tabs[2]:
         snapshot = bundle.get("regression_snapshot")
@@ -126,7 +155,12 @@ def _preview(bundle: dict) -> None:
                 st.markdown("**Aktual dan Estimasi Model**" if one_dataset else "**Perbandingan Penjualan Asli vs Prediksi**")
                 st.dataframe([{
                     "Periode": f"{MONTHS[int(row['bulan']) - 1]} {row['tahun']}",
-                    "Produk": row["nama_produk"], "Penjualan Asli": row["aktual"],
+                    "Produk": row["nama_produk"], "X1 Produksi": row.get("jumlah_produksi"),
+                    **({
+                        "X2 Nilai Penjualan (juta Rp)": _revenue_millions(row.get("nilai_penjualan")),
+                        "X3 Transaksi": row.get("jumlah_transaksi"),
+                    } if is_3_variable else {"X2 Transaksi": row.get("jumlah_transaksi")}),
+                    "Y Aktual": row["aktual"],
                     "Hasil Prediksi": row["prediksi"], "Selisih": row["residual"],
                 } for row in points], hide_index=True, width="stretch")
     with tabs[3]:
@@ -136,12 +170,12 @@ def _preview(bundle: dict) -> None:
         st.dataframe([{
             "Tanggal Prediksi": row["prediksi_pada"],
             "Periode Target": f"{MONTHS[int(row['bulan']) - 1]} {row['tahun']}",
-            "Produk": row["nama_produk"], "Produksi": row["jumlah_produksi"],
+            "Produk": row["nama_produk"], "X1 Produksi": row["jumlah_produksi"],
             **({
-                "Nilai Penjualan (jt Rp)": row.get("nilai_penjualan"),
-                "Transaksi": row["jumlah_transaksi"],
+                "X2 Nilai Penjualan (juta Rp)": row.get("nilai_penjualan"),
+                "X3 Transaksi": row["jumlah_transaksi"],
             } if (row.get("model_type") or "2_variable") == "3_variable" else {
-                "Transaksi": row["jumlah_transaksi"],
+                "X2 Transaksi": row["jumlah_transaksi"],
             }),
             "Estimasi (desimal)": row["prediksi_kontinu"],
             "Perkiraan (unit)": row["prediksi_pembulatan"],

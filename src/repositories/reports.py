@@ -34,7 +34,8 @@ def list_actual_sales(*, start_period=None, end_period=None, product_id=None, da
     with cursor(dictionary=True) as db_cursor:
         db_cursor.execute(
             "SELECT s.id, s.produk_id, p.kode_produk, p.nama_produk, s.tahun, s.bulan, "
-            "s.jumlah_produksi, s.jumlah_transaksi, s.jumlah_terjual, s.data_scope, s.catatan_sumber "
+            "s.jumlah_produksi, s.nilai_penjualan, s.jumlah_transaksi, s.jumlah_terjual, "
+            "s.data_scope, s.catatan_sumber "
             "FROM penjualan s JOIN produk p ON p.id = s.produk_id" + where +
             " ORDER BY s.tahun, s.bulan, p.nama_produk",
             tuple(params),

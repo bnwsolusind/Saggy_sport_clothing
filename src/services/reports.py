@@ -1,6 +1,7 @@
 """Penyusunan dataset laporan baca-saja dan rekap konsisten."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from src.permissions import require_permission
@@ -39,6 +40,10 @@ def _aggregate(rows: list[dict], key_fields: tuple[str, ...]) -> list[dict]:
             present = [int(row[measure]) for row in group_rows if row.get(measure) is not None]
             item[measure] = sum(present) if present else None
             item[f"{measure}_missing"] = len(group_rows) - len(present)
+        revenue_values = [Decimal(str(row["nilai_penjualan"])) for row in group_rows
+                          if row.get("nilai_penjualan") is not None]
+        item["nilai_penjualan"] = sum(revenue_values, Decimal("0")) if revenue_values else None
+        item["nilai_penjualan_missing"] = len(group_rows) - len(revenue_values)
         item["jumlah_observasi"] = len(group_rows)
         output.append(item)
     return output
@@ -149,6 +154,7 @@ def build_report(
             raise ValueError("Snapshot regresi yang dipilih tidak tersedia.")
     elif snapshots:
         snapshot = snapshots[0]
+    model_type = (snapshot.get("model_type") or "2_variable") if snapshot else "2_variable"
 
     monthly = _aggregate(actual_rows, ("tahun", "bulan"))
     by_product = _aggregate(actual_rows, ("produk_id", "kode_produk", "nama_produk"))
@@ -168,7 +174,11 @@ def build_report(
     }
     totals = {measure: sum(int(row[measure]) for row in actual_rows if row.get(measure) is not None)
               for measure in MEASURES}
+    revenues = [Decimal(str(row["nilai_penjualan"])) for row in actual_rows
+                if row.get("nilai_penjualan") is not None]
+    totals["nilai_penjualan"] = sum(revenues, Decimal("0")) if revenues else None
     missing = {measure: sum(row.get(measure) is None for row in actual_rows) for measure in MEASURES}
+    missing["nilai_penjualan"] = sum(row.get("nilai_penjualan") is None for row in actual_rows)
     if start_date and end_date:
         period_label = f"{MONTHS[start_date.month - 1]} {start_date.year} - {MONTHS[end_date.month - 1]} {end_date.year} (basis bulanan)"
     elif start_date:
@@ -183,6 +193,7 @@ def build_report(
         "start_date": start_date,
         "end_date": end_date,
         "period_label": period_label,
+        "model_type": model_type,
         "selected_product": selected_product,
         "products": products,
         "actual_sales": actual_rows,

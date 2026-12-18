@@ -44,6 +44,12 @@ def _number(value, decimals: int = 2) -> str:
     return text.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def _revenue_millions(value):
+    if value is None:
+        return None
+    return Decimal(str(value)) / Decimal("1000000")
+
+
 def _excel_number(value):
     return value
 
@@ -106,43 +112,69 @@ def build_excel(bundle: dict) -> bytes:
     ] for row in bundle["products"]]
     _excel_sheet(workbook, "Data Produk", ["Kode Produk", "Nama Produk", "Informasi Produk", "Status", "Dibuat"], product_rows)
 
-    actual_rows = [[
-        row["tahun"], row["bulan"], row["kode_produk"], row["nama_produk"],
-        row.get("jumlah_produksi"), row.get("jumlah_transaksi"), row.get("jumlah_terjual"),
-        row.get("catatan_sumber"),
-    ] for row in bundle["actual_sales"]]
+    is_3_variable = bundle.get("model_type") == "3_variable"
+    actual_rows = []
+    for row in bundle["actual_sales"]:
+        values = [row["tahun"], row["bulan"], row["kode_produk"], row["nama_produk"], row.get("jumlah_produksi")]
+        if is_3_variable:
+            values.extend([_revenue_millions(row.get("nilai_penjualan")), row.get("jumlah_transaksi"), row.get("jumlah_terjual")])
+        else:
+            values.extend([row.get("jumlah_transaksi"), row.get("jumlah_terjual")])
+        values.append(row.get("catatan_sumber"))
+        actual_rows.append(values)
+    actual_headers = ["Tahun", "Bulan", "Kode Produk", "Nama Produk", "X1 Produksi (unit)"]
+    if is_3_variable:
+        actual_headers.extend(["X2 Nilai Penjualan (juta Rupiah)", "X3 Jumlah Transaksi", "Y Produk Terjual (unit)"])
+    else:
+        actual_headers.extend(["X2 Jumlah Transaksi", "Y Produk Terjual (unit)"])
+    actual_headers.append("Catatan sumber")
     actual_sheet = _excel_sheet(
-        workbook, "Penjualan Aktual",
-        ["Tahun", "Bulan", "Kode Produk", "Nama Produk", "Produksi (unit)", "Transaksi", "Terjual (unit)", "Catatan sumber"],
-        actual_rows,
+        workbook, "Penjualan Aktual", actual_headers, actual_rows,
     )
     for row_idx in range(2, actual_sheet.max_row + 1):
         actual_sheet.cell(row_idx, 2).number_format = "00"
 
-    monthly_rows = [[
-        row["tahun"], row["bulan"], row["jumlah_observasi"],
-        row["jumlah_produksi"], row["jumlah_produksi_missing"],
-        row["jumlah_transaksi"], row["jumlah_transaksi_missing"],
-        row["jumlah_terjual"], row["jumlah_terjual_missing"],
-    ] for row in bundle["monthly_summary"]]
+    monthly_rows = []
+    for row in bundle["monthly_summary"]:
+        values = [row["tahun"], row["bulan"], row["jumlah_observasi"], row["jumlah_produksi"], row["jumlah_produksi_missing"]]
+        if is_3_variable:
+            values.extend([_revenue_millions(row["nilai_penjualan"]), row["nilai_penjualan_missing"],
+                           row["jumlah_transaksi"], row["jumlah_transaksi_missing"]])
+        else:
+            values.extend([row["jumlah_transaksi"], row["jumlah_transaksi_missing"]])
+        values.extend([row["jumlah_terjual"], row["jumlah_terjual_missing"]])
+        monthly_rows.append(values)
+    monthly_headers = ["Tahun", "Bulan", "Observasi", "Total X1 Produksi", "X1 Kosong"]
+    if is_3_variable:
+        monthly_headers.extend(["Total X2 Nilai Penjualan (juta Rp)", "X2 Kosong", "Total X3 Transaksi", "X3 Kosong"])
+    else:
+        monthly_headers.extend(["Total X2 Transaksi", "X2 Kosong"])
+    monthly_headers.extend(["Total Y Terjual", "Y Kosong"])
     monthly_sheet = _excel_sheet(
-        workbook, "Rekap Bulanan",
-        ["Tahun", "Bulan", "Observasi", "Total Produksi X1", "X1 Kosong", "Total Transaksi X2", "X2 Kosong", "Total Terjual Y", "Y Kosong"],
-        monthly_rows,
+        workbook, "Rekap Bulanan", monthly_headers, monthly_rows,
     )
     for row_idx in range(2, monthly_sheet.max_row + 1):
         monthly_sheet.cell(row_idx, 2).number_format = "00"
 
-    product_summary_rows = [[
-        row["produk_id"], row["kode_produk"], row["nama_produk"], row["jumlah_observasi"],
-        row["jumlah_produksi"], row["jumlah_produksi_missing"],
-        row["jumlah_transaksi"], row["jumlah_transaksi_missing"],
-        row["jumlah_terjual"], row["jumlah_terjual_missing"],
-    ] for row in bundle["product_summary"]]
+    product_summary_rows = []
+    for row in bundle["product_summary"]:
+        values = [row["produk_id"], row["kode_produk"], row["nama_produk"], row["jumlah_observasi"],
+                  row["jumlah_produksi"], row["jumlah_produksi_missing"]]
+        if is_3_variable:
+            values.extend([_revenue_millions(row["nilai_penjualan"]), row["nilai_penjualan_missing"],
+                           row["jumlah_transaksi"], row["jumlah_transaksi_missing"]])
+        else:
+            values.extend([row["jumlah_transaksi"], row["jumlah_transaksi_missing"]])
+        values.extend([row["jumlah_terjual"], row["jumlah_terjual_missing"]])
+        product_summary_rows.append(values)
+    product_summary_headers = ["ID Produk", "Kode Produk", "Nama Produk", "Observasi", "Total X1 Produksi", "X1 Kosong"]
+    if is_3_variable:
+        product_summary_headers.extend(["Total X2 Nilai Penjualan (juta Rp)", "X2 Kosong", "Total X3 Transaksi", "X3 Kosong"])
+    else:
+        product_summary_headers.extend(["Total X2 Transaksi", "X2 Kosong"])
+    product_summary_headers.extend(["Total Y Terjual", "Y Kosong"])
     _excel_sheet(
-        workbook, "Rekap Produk",
-        ["ID Produk", "Kode Produk", "Nama Produk", "Observasi", "Total Produksi X1", "X1 Kosong", "Total Transaksi X2", "X2 Kosong", "Total Terjual Y", "Y Kosong"],
-        product_summary_rows,
+        workbook, "Rekap Produk", product_summary_headers, product_summary_rows,
     )
 
     snapshot = bundle.get("regression_snapshot")
@@ -185,6 +217,21 @@ def build_excel(bundle: dict) -> bytes:
             ])
         for line in bundle["regression_interpretation"]:
             regression_rows.append(["Interpretasi", line])
+        points = snapshot.get("details", {}).get("titik_analisis", snapshot.get("details", {}).get("titik_uji", []))
+        if points:
+            regression_rows.append(["", ""])
+            regression_rows.append([
+                "Data analisis", "Produk", "X1 Produksi", "X2 Nilai Penjualan (juta Rp)" if is_3_variable else "X2 Transaksi",
+                "X3 Transaksi" if is_3_variable else "", "Y Aktual", "Y Estimasi",
+            ])
+            for point in points:
+                regression_rows.append([
+                    f"{point['tahun']:04d}-{point['bulan']:02d}", point["nama_produk"],
+                    point.get("jumlah_produksi"),
+                    _revenue_millions(point.get("nilai_penjualan")) if is_3_variable else point.get("jumlah_transaksi"),
+                    point.get("jumlah_transaksi") if is_3_variable else None,
+                    point.get("aktual"), point.get("prediksi"),
+                ])
     else:
         regression_rows.append(["Status", "Belum ada snapshot regresi tersimpan."])
     regression_sheet = _excel_sheet(workbook, "Analisis Regresi", ["Parameter", "Nilai", "Standard Error", "t", "P-value", "CI 95% bawah", "CI 95% atas"], regression_rows)
@@ -204,7 +251,7 @@ def build_excel(bundle: dict) -> bytes:
         workbook, "Prediksi Penjualan",
         [
             "Tanggal Prediksi", "Kode Produk", "Nama Produk", "Tahun", "Bulan", "X1 Produksi (unit)",
-            "X2 Transaksi", "Persamaan Model", "Estimasi Y (unit, desimal)",
+            "Jumlah Transaksi (X2 model 2 / X3 model 3)", "Persamaan Model", "Estimasi Y (unit, desimal)",
             "Y Pembulatan (unit)", "ID Snapshot", "Versi Model", "Tanggal Analisis Model", "Dibuat Oleh", "Status Data",
             "X2 Nilai Penjualan model3 (juta Rupiah)", "Tipe Model",
         ],
@@ -299,17 +346,36 @@ def build_pdf(bundle: dict) -> bytes:
                      for r in bundle["products"]])
     story.append(_pdf_table(products, [65, 130, 500, 60]))
 
+    is_3_variable = bundle.get("model_type") == "3_variable"
     story.append(Paragraph("Penjualan Aktual", styles["Section"]))
-    sales_table = [["Periode", "Kode", "Nama Produk", "Produksi (unit)", "Transaksi", "Terjual (unit)"]]
-    sales_table.extend([[
-        _period(row["tahun"], row["bulan"]), row["kode_produk"], row["nama_produk"],
-        _number(row.get("jumlah_produksi"), 0), _number(row.get("jumlah_transaksi"), 0),
-        _number(row.get("jumlah_terjual"), 0),
-    ] for row in bundle["actual_sales"]])
-    sales_table.append(["TOTAL", "", "", _number(bundle["actual_totals"]["jumlah_produksi"], 0),
-                        _number(bundle["actual_totals"]["jumlah_transaksi"], 0),
-                        _number(bundle["actual_totals"]["jumlah_terjual"], 0)])
-    story.append(_pdf_table(sales_table, [105, 65, 250, 110, 110, 115]))
+    sales_header = ["Periode", "Kode", "Nama Produk", "X1 Produksi (unit)"]
+    if is_3_variable:
+        sales_header.extend(["X2 Nilai Penjualan (juta Rp)", "X3 Transaksi"])
+    else:
+        sales_header.append("X2 Transaksi")
+    sales_header.append("Y Terjual (unit)")
+    sales_table = [sales_header]
+    for row in bundle["actual_sales"]:
+        values = [
+            _period(row["tahun"], row["bulan"]), row["kode_produk"], row["nama_produk"],
+            _number(row.get("jumlah_produksi"), 0),
+        ]
+        if is_3_variable:
+            values.extend([_number(_revenue_millions(row.get("nilai_penjualan")), 6),
+                           _number(row.get("jumlah_transaksi"), 0)])
+        else:
+            values.append(_number(row.get("jumlah_transaksi"), 0))
+        values.append(_number(row.get("jumlah_terjual"), 0))
+        sales_table.append(values)
+    total_values = ["TOTAL", "", "", _number(bundle["actual_totals"]["jumlah_produksi"], 0)]
+    if is_3_variable:
+        total_values.extend([_number(_revenue_millions(bundle["actual_totals"]["nilai_penjualan"]), 6),
+                             _number(bundle["actual_totals"]["jumlah_transaksi"], 0)])
+    else:
+        total_values.append(_number(bundle["actual_totals"]["jumlah_transaksi"], 0))
+    total_values.append(_number(bundle["actual_totals"]["jumlah_terjual"], 0))
+    sales_table.append(total_values)
+    story.append(_pdf_table(sales_table, [95, 55, 165] + ([100, 130, 75, 90] if is_3_variable else [110, 100, 95])))
     missing = bundle["actual_missing"]
     if any(missing.values()):
         story.append(Paragraph(
@@ -318,18 +384,44 @@ def build_pdf(bundle: dict) -> bytes:
     story.append(Paragraph("Catatan: Data prediksi ditampilkan terpisah pada bagian Prediksi Penjualan (bukan bagian dari total penjualan aktual).", styles["Small"]))
 
     story.append(Paragraph("Rekapitulasi per Bulan", styles["Section"]))
-    monthly = [["Tahun", "Bulan", "Observasi", "Total Produksi X1", "Total Transaksi X2", "Total Terjual Y"]]
-    monthly.extend([[r["tahun"], month_name(r["bulan"]), r["jumlah_observasi"],
-                    _number(r["jumlah_produksi"], 0), _number(r["jumlah_transaksi"], 0), _number(r["jumlah_terjual"], 0)]
-                   for r in bundle["monthly_summary"]])
-    story.append(_pdf_table(monthly, [65, 100, 75, 130, 130, 130]))
+    monthly_header = ["Tahun", "Bulan", "Observasi", "Total X1 Produksi"]
+    if is_3_variable:
+        monthly_header.extend(["Total X2 Nilai Penjualan (juta Rp)", "Total X3 Transaksi"])
+    else:
+        monthly_header.append("Total X2 Transaksi")
+    monthly_header.append("Total Y Terjual")
+    monthly = [monthly_header]
+    for row in bundle["monthly_summary"]:
+        values = [row["tahun"], month_name(row["bulan"]), row["jumlah_observasi"],
+                  _number(row["jumlah_produksi"], 0)]
+        if is_3_variable:
+            values.extend([_number(_revenue_millions(row["nilai_penjualan"]), 6),
+                           _number(row["jumlah_transaksi"], 0)])
+        else:
+            values.append(_number(row["jumlah_transaksi"], 0))
+        values.append(_number(row["jumlah_terjual"], 0))
+        monthly.append(values)
+    story.append(_pdf_table(monthly, [65, 90, 75, 130] + ([160, 115, 110] if is_3_variable else [150, 130])))
 
     story.append(Paragraph("Rekapitulasi per Produk", styles["Section"]))
-    by_product = [["Kode", "Nama Produk", "Observasi", "Total Produksi X1", "Total Transaksi X2", "Total Terjual Y"]]
-    by_product.extend([[r["kode_produk"], r["nama_produk"], r["jumlah_observasi"],
-                        _number(r["jumlah_produksi"], 0), _number(r["jumlah_transaksi"], 0), _number(r["jumlah_terjual"], 0)]
-                       for r in bundle["product_summary"]])
-    story.append(_pdf_table(by_product, [65, 185, 75, 130, 130, 130]))
+    product_header = ["Kode", "Nama Produk", "Observasi", "Total X1 Produksi"]
+    if is_3_variable:
+        product_header.extend(["Total X2 Nilai Penjualan (juta Rp)", "Total X3 Transaksi"])
+    else:
+        product_header.append("Total X2 Transaksi")
+    product_header.append("Total Y Terjual")
+    by_product = [product_header]
+    for row in bundle["product_summary"]:
+        values = [row["kode_produk"], row["nama_produk"], row["jumlah_observasi"],
+                  _number(row["jumlah_produksi"], 0)]
+        if is_3_variable:
+            values.extend([_number(_revenue_millions(row["nilai_penjualan"]), 6),
+                           _number(row["jumlah_transaksi"], 0)])
+        else:
+            values.append(_number(row["jumlah_transaksi"], 0))
+        values.append(_number(row["jumlah_terjual"], 0))
+        by_product.append(values)
+    story.append(_pdf_table(by_product, [55, 145, 70, 110] + ([155, 100, 100] if is_3_variable else [130, 130])))
 
     story.append(Paragraph("Analisis Regresi - Snapshot Tersimpan", styles["Section"]))
     snapshot = bundle.get("regression_snapshot")
@@ -369,6 +461,23 @@ def build_pdf(bundle: dict) -> bytes:
         story.append(_pdf_table(regression, [100, 260, 100, 260]))
         for line in bundle["regression_interpretation"]:
             story.append(Paragraph(escape(line), styles["Small"]))
+        points = snapshot.get("details", {}).get("titik_analisis", snapshot.get("details", {}).get("titik_uji", []))
+        if points:
+            story.append(Paragraph("Data pengamatan dan variabel model", styles["Section"]))
+            observation_table = [[
+                "Periode", "Produk", "X1 Produksi", "X2 Nilai Penjualan (juta Rp)" if is_3_variable else "X2 Transaksi",
+                "X3 Transaksi" if is_3_variable else "", "Y Aktual", "Y Estimasi",
+            ]]
+            for point in points:
+                observation_table.append([
+                    f"{point['tahun']:04d}-{point['bulan']:02d}", point["nama_produk"],
+                    _number(point.get("jumlah_produksi"), 0),
+                    _number(_revenue_millions(point.get("nilai_penjualan")), 6) if is_3_variable
+                    else _number(point.get("jumlah_transaksi"), 0),
+                    _number(point.get("jumlah_transaksi"), 0) if is_3_variable else "",
+                    _number(point.get("aktual"), 6), _number(point.get("prediksi"), 6),
+                ])
+            story.append(_pdf_table(observation_table, [65, 135, 85, 135, 85, 95, 95], font_size=6.8))
         chart = _actual_prediction_chart(snapshot)
         if chart:
             story.extend([Spacer(1, 5 * mm), chart])
@@ -377,7 +486,7 @@ def build_pdf(bundle: dict) -> bytes:
 
     story.append(Paragraph("Prediksi Penjualan - Bukan Penjualan Aktual", styles["Section"]))
     prediction_table = [[
-        "Tanggal", "Periode", "Produk", "X1", "X2", "Estimasi Y desimal", "Pembulatan", "Snapshot", "Model",
+        "Tanggal", "Periode", "Produk", "X1", "Jumlah Transaksi (X2 model 2 / X3 model 3)", "Estimasi Y desimal", "Pembulatan", "Snapshot", "Model",
         "X2 Nilai Penjualan (juta Rupiah)", "Tipe Model",
     ]]
     prediction_table.extend([[
